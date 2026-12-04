@@ -328,10 +328,11 @@ Wi-Fi idle-off).
 1. Image: the `pupinOS-zero` artifact of CI run 47389202488 (main `64b0edb`; artifacts are
    kept 14 days, so until about 2026-12-18), else a new `gh workflow run build.yml --ref main`.
    Check the `.sha256`.
-2. Flash. A plain flash (`zstd -dc … | dd`, or Imager's "Use custom") applies no Imager
-   settings: the device starts with defaults and Wi-Fi is set in Settings on the device; this
-   is item 7's "plain flash". Imager settings (user, Wi-Fi, SSH key) need Imager 2.0 and the
-   pupinOS list entry, which exists only for release builds.
+2. Flash with the newest Raspberry Pi Imager (2.0 or later), pupinOS picked from the list
+   added as a custom repository (`https://drobilica.com/pupinos/imager.json`); only then
+   does it apply the user, Wi-Fi and SSH key. The list gets an entry when a release tag
+   (`zero-YYYY.MM.N`) is pushed; on 2026-12-04 there was none, so tag one first. A plain
+   flash ("Use custom", or `zstd -dc … | dd`) applies no settings: item 7's "plain flash".
 3. On the device: Wi-Fi, then Settings → Updates to the newest pupinUI (0.4.1 in apt on
    2026-12-04; the image has 0.4.0). This also tests updates on a fresh install.
 4. Re-pair the BT keyboard; check it stays connected while idle.
