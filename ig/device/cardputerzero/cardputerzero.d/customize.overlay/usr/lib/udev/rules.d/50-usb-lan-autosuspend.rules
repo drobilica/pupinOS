@@ -1,0 +1,3 @@
+# The onboard USB Ethernet chip and its hub sleep while unused; awake they keep the
+# USB host polling 8000 times a second (1.15 W vs 0.86 W idle).
+ACTION=="add|bind", SUBSYSTEM=="usb", ATTR{idVendor}=="0fe6", ATTR{idProduct}=="9900", TEST=="power/control", ATTR{power/control}="auto"

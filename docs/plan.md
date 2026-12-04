@@ -21,7 +21,9 @@ personal baked in.
   trixie container. The same build runs on a PC under qemu.
 - **Nothing personal in the image.** Wi-Fi, SSH keys, user and locale come from Raspberry
   Pi Imager at flash time.
-- Root mounted `noatime`; journald volatile; zram swap.
+- Root mounted `noatime`, writable ext4. Logs in RAM only (journald volatile), no swap on
+  the card; 256 MB zram swap. The clock is saved at shutdown and restored at boot
+  (`systemd-timesyncd`; the CM0 has no battery-backed clock), then synced over Wi-Fi.
 
 ## Packages
 
@@ -127,13 +129,38 @@ Design:
 3. Boot partition fsck off (`/etc/fstab` pass 0). Root is still checked.
 4. Only the services we use; `e2scrub_reap`, `keyboard-setup` and similar disabled.
 5. PipeWire socket-activated: it starts when something first plays sound.
-6. To measure: `disable_splash=1`, `initial_turbo`, `start_cd.elf`.
+6. To measure: `disable_splash=1`, `initial_turbo`.
+
+GPU memory: the image uses `gpu_mem=32` and `cma-64` with HDMI off. The boot test tries
+`gpu_mem=16` with the cut-down firmware (`start_cd.elf`, already kept) and `cma-32`, and
+keeps each step only if the screen, sound and a few M5 Hub apps (including SDL2 ones) still
+work. CMA is a block of RAM held for GPU and display buffers; while unused it is lent to
+other memory, so shrinking it frees less than its size.
 
 Target: home screen about 6-8 s after the kernel starts.
 
+## Power
+
+Measured on the stock M5 image with the same hardware; each item is in the image:
+
+- The onboard USB Ethernet chip (`0fe6:9900`, behind the USB hub) autosuspends
+  (`50-usb-lan-autosuspend.rules`). Awake, it keeps the USB host busy with ~8000 interrupts
+  a second: 1.15 W vs 0.86 W idle.
+- Nothing holds an audio stream open while silent: an open stream kept the codec and
+  PipeWire awake for 0.19 W.
+- Activity LED off, HDMI off, no camera or IMU overlay.
+- Wi-Fi turns off after the screen has been off for a set time (Settings; *default* 30 min):
+  the radio costs about 0.10 W with power save on.
+- Screen dims, then turns off. Backlight 0 % to 100 % costs 0.27 W.
+
+Next to measure on pupinOS: idle draw with the screen off, against the stock image.
+
 ## Updates
 
-- Settings → Updates runs apt against `https://drobilica.com/apt` (*default* URL).
+- Settings → Updates runs apt against `https://drobilica.com/apt`.
+- pupinUI (the home screen) is a normal package, `pupinui`, built in its own repo and
+  published to the apt repo. Each image pins the version it ships; after that it updates
+  with apt like everything else.
 - Kernel updates: the new kernel and driver package install next to the old ones,
   `tryboot.txt` selects them for one boot, and they are promoted only if the screen and
   keyboard come up. Otherwise the next boot is on the old kernel. tryboot is tested on the
@@ -142,19 +169,60 @@ Target: home screen about 6-8 s after the kernel starts.
 ## CI and publishing
 
 - CI builds the driver package and kernel metapackage for the current Raspberry Pi kernel,
-  then the image. Images are released on GitHub Releases as `.img.xz`.
-- Packages go to a signed apt repo on GitHub Pages; the signing key is a GitHub secret.
-- Weekly job: checks for a new Raspberry Pi kernel and new commits in M5's driver
-  directories and rebuilds when either is newer. *Default:* publish automatically (tryboot
-  rolls back a bad kernel); open an issue if the build fails.
-- Image names: `pupinOS-zero-YYYY.MM.N` (*default*).
+  then the image.
+- **Apt repo:** its own public repo `drobilica/apt`, served by GitHub Pages at
+  `drobilica.com/apt`. Package CI in pupinOS and pupinUI pushes to it. Signed with an
+  ed25519 OpenPGP key kept as a GitHub secret (with an offline backup); the public key is in
+  the image.
+- **Releases:** pushing a tag (`zero-YYYY.MM.N`) builds the image and publishes
+  `pupinOS-zero-YYYY.MM.N.img.xz` on GitHub Releases. Between releases, devices update
+  through apt.
+- **Raspberry Pi Imager list:** CI updates an `os_list` JSON at
+  `drobilica.com/pupinos/imager.json` on each release. Added as a custom repository in
+  Imager, it lists pupinOS with Imager settings support.
+- **Weekly job:** checks for a new Raspberry Pi kernel and new commits in M5's driver
+  directories and rebuilds when either is newer. Published automatically (tryboot rolls
+  back a bad kernel); an issue is opened if the build fails.
 
 ## Home screen v1
 
-- Launcher with Settings (Wi-Fi, Bluetooth, display, sound, battery, date/time/locale,
-  Updates, About) and a 40x10 terminal.
-- *Default:* app installer in v1.1.
-- *Default:* after 3 crashes in a row, fall back to a text login on the screen.
+pupinUI's own README has the details; what the OS provides for it:
+
+- **Started early as a system service**, running as the Imager user (default `pupin`), with
+  only the screen and keyboard needed. No login prompt on the screen otherwise.
+- **Recovery:** the package keeps the previous binary. After 3 crashes in a row the
+  previous version starts; if that crashes too, a text login appears on the screen.
+- **Settings:** Wi-Fi, Bluetooth, display, sound, battery, date/time, Updates, Developer
+  (USB debugging), power, About with a **hardware self-test** (screen, every key, battery,
+  sound, IR, Wi-Fi, Bluetooth, Cap; result saved to a file).
+- **Reset:** "Reset settings" (home screen, Wi-Fi and Bluetooth pairings back to defaults)
+  and "Erase everything" (also installed apps and the user's files; asks twice). The OS is
+  not reflashed.
+- **Terminal:** Spleen 6x12, 53x14.
+- **Bluetooth v1:** audio out (headphones, speakers) and keyboards/gamepads.
+- **First boot without Imager settings:** straight to the home screen with defaults; Wi-Fi
+  and the rest are set in Settings.
+- No firewall: nothing listens on the network by default (SSH off until enabled, USB
+  debugging is USB-only).
+
+### App installer (v1.1)
+
+Two sources, one list:
+
+- **pupinOS apps** from the signed apt repo, plus any other apt source the user adds.
+- **M5's CardputerZero Hub** (313 apps on 2026-12-04): a public JSON registry with a `.deb`
+  URL, sha256, dependencies, category, icon and permission flags per app. Shown labelled
+  *third-party*, with the permission flags before install; can be turned off in Settings.
+  Installed with `apt install ./<app>.deb`, so dependencies (Python for 136 of them) come
+  from Debian and Raspberry Pi on demand. The apps live under `/usr/share/APPLaunch/`,
+  which pupinUI already lists.
+
+The registry is cached and filtered on the device, so browsing does not wait on the network.
+
+### Writing apps
+
+Public docs for the app format (`.desktop` file, status and toast files, keys) and a small
+Rust template using the MIT `pupin-ui` crate. Apps join the apt repo by pull request.
 
 ## Findings
 
@@ -197,14 +265,33 @@ Raspberry Pi's documentation does not say which boards support it.
 - mkosi: GPT images only.
 - Buildroot: smallest and fastest, but no apt, so no package updates.
 
-## Next steps
+## Roadmap
 
-1. `cardputerzero` layer with the package list above; compare its size with the test build.
-2. Build M5's modules from source against the current kernel headers; compare with the
-   stock binaries; package `pupinos-hw-zero-<abi>` and `pupinos-kernel-zero`.
-3. Check what Raspberry Pi Imager writes for a custom image.
-4. First-boot script: grow root, host keys, Imager settings.
-5. Boot test on hardware: screen, keyboard, battery, sound, Wi-Fi, Bluetooth audio, Cap,
-   IR; boot time; initramfs removal.
-6. CI, signed apt repo, releases.
-7. Weekly kernel/driver check.
+Done: the `cardputerzero` layer, M5 drivers built from source and packaged, first-boot
+setup (grow root, host keys, Imager settings), CI image build, USB debugging.
+
+**Before the first flash** (no hardware needed):
+
+1. pupinUI in the image: `pupinui` package, system service, crash fallback.
+2. Apt repo `drobilica/apt`, signing key, CI publishing from pupinOS and pupinUI.
+3. Kernel updates through tryboot in `pupinos-kernel-zero`.
+4. Weekly kernel and M5 driver check.
+5. Releases on tag, `.img.xz`, Imager list JSON.
+6. pupinUI: Wi-Fi, Bluetooth, Sound and Updates pages; Wi-Fi idle-off; Ext 5V and Grove 5V
+   switches; reset; self-test; Terminal.
+
+**First boot on hardware:**
+
+7. Imager first-boot flow; plain flash with defaults.
+8. Screen, keyboard, battery, sound, IR, Cap NFC, Wi-Fi, Bluetooth audio and keyboard.
+9. Boot time against the 6-8 s target; no initramfs.
+10. USB debugging: no TCP port, unknown computers refused, replug.
+11. Power-off, reboot, low battery (warning at 15 %, power-off at 3 %).
+12. Idle power with the screen off, against the stock image.
+13. GPU memory steps (`gpu_mem=16`, `cma-32`).
+14. A few M5 Hub apps (Python, SDL2, ones that use sudo).
+
+**After:**
+
+15. App installer with both sources.
+16. App docs and template.
