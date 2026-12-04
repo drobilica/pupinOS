@@ -175,7 +175,7 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
   ed25519 OpenPGP key kept as a GitHub secret (with an offline backup); the public key is in
   the image.
 - **Releases:** pushing a tag (`zero-YYYY.MM.N`) builds the image and publishes
-  `pupinOS-zero-YYYY.MM.N.img.xz` on GitHub Releases. Between releases, devices update
+  `pupinOS-zero-YYYY.MM.N.img.zst` on GitHub Releases. Between releases, devices update
   through apt.
 - **Raspberry Pi Imager list:** CI updates an `os_list` JSON at
   `drobilica.com/pupinos/imager.json` on each release. Added as a custom repository in
@@ -322,6 +322,27 @@ Wi-Fi idle-off).
 6. ~~pupinUI: Wi-Fi, Bluetooth, Sound and Updates pages; Wi-Fi idle-off; Ext 5V and Grove 5V
    switches; reset; self-test; Terminal.~~ Done. Open: "Erase everything"; the Cap check
    (I2C address unknown, `/dev/i2c-1` root-only).
+
+**Next: clean reflash** (parked 2026-12-04, to be done on another computer)
+
+1. Image: the `pupinOS-zero` artifact of CI run 47389202488 (main `64b0edb`; artifacts are
+   kept 14 days, so until about 2026-12-18), else a new `gh workflow run build.yml --ref main`.
+   Check the `.sha256`.
+2. Flash. A plain flash (`zstd -dc … | dd`, or Imager's "Use custom") applies no Imager
+   settings: the device starts with defaults and Wi-Fi is set in Settings on the device; this
+   is item 7's "plain flash". Imager settings (user, Wi-Fi, SSH key) need Imager 2.0 and the
+   pupinOS list entry, which exists only for release builds.
+3. On the device: Wi-Fi, then Settings → Updates to the newest pupinUI (0.4.1 in apt on
+   2026-12-04; the image has 0.4.0). This also tests updates on a fresh install.
+4. Re-pair the BT keyboard; check it stays connected while idle.
+5. Run "First boot on hardware" items 7-14 below and the self-test; note results under
+   Findings.
+6. Watch for the device not answering on the network while idle, with the radio's power save
+   on (NetworkManager default) and Wi-Fi idle-off not yet due. Seen once on 2026-12-04: the
+   link stayed associated, cause not confirmed. Note it under Findings.
+
+The old test device had hand changes (bridge drop-in, early test builds) that the reflash
+drops; nothing from them is needed.
 
 **First boot on hardware:**
 
