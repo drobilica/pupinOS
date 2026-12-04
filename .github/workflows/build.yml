@@ -14,7 +14,7 @@ jobs:
   test:
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cd setup && cargo test --locked
       - run: cd setup && cargo clippy --all-targets --locked -- -D warnings
 
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup target add aarch64-unknown-linux-musl
       - name: pupinos-setup package
         run: packages/setup/build.sh
@@ -31,7 +31,7 @@ jobs:
         run: packages/hw-zero/build.sh
       - name: image
         run: ./build.sh zero
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: pupinOS-zero
           path: |
