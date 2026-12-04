@@ -1,0 +1,112 @@
+# METABEGIN
+# X-Env-Layer-Name: pupinos-cardputerzero
+# X-Env-Layer-Category: device
+# X-Env-Layer-Desc: pupinOS edition zero: M5Stack CardputerZero (Raspberry Pi
+#  CM0). Only the packages the device uses, firmware trimmed to its chips.
+# X-Env-Layer-Version: 0.1.0
+# X-Env-Layer-Requires: pupinos-trixie-slim,
+#  device-base,
+#  rpi-boot-firmware,
+#  rpi-linux-base,
+#  rpi-misc-skel,
+#  systemd-min,
+#  systemd-resolved,
+#  systemd-timesyncd,
+#  network-manager
+# X-Env-Layer-Provides: device,rpi-device
+#
+# X-Env-VarPrefix: device
+#
+# X-Env-Var-class: cm0
+#
+# X-Env-Var-assetdir: ${DIRECTORY}
+# X-Env-Var-assetdir-Desc: Device asset directory
+# X-Env-Var-assetdir-Required: n
+# X-Env-Var-assetdir-Valid: dir
+# X-Env-Var-assetdir-Set: y
+# METAEND
+---
+env:
+  INITRD: "No"
+mmdebstrap:
+  setup-hooks:
+    - |-
+      mkdir -p "$1/etc/apt/preferences.d"
+      cat > "$1/etc/apt/preferences.d/pupinos-network-manager" <<'EOF'
+      Package: network-manager libnm0
+      Pin: release o=Debian
+      Pin-Priority: 1001
+
+      Package: netplan.io netplan-generator python3-netplan libnetplan1
+      Pin: release *
+      Pin-Priority: -1
+      EOF
+  packages:
+    - raspi-firmware
+    - raspi-utils-core
+    - firmware-brcm80211
+    - bluez-firmware
+    - kmod
+    - dbus
+    - polkitd
+    - ca-certificates
+    - iproute2
+    - iputils-ping
+    - netbase
+    - locales
+    - tzdata
+    - less
+    - nano
+    - procps
+    - fdisk
+    - zstd
+    - rsync
+    - cryptsetup
+    - openssh-server
+    - wpasupplicant
+    - wireless-regdb
+    - iw
+    - rfkill
+    - avahi-daemon
+    - libnss-mdns
+    - bluez
+    - pipewire
+    - pipewire-pulse
+    - wireplumber
+    - libspa-0.2-bluetooth
+    - pulseaudio-utils
+    - alsa-utils
+    - v4l-utils
+    - systemd-zram-generator
+  dpkgopts:
+    - path-exclude=/usr/lib/firmware/brcm/*
+    - path-include=/usr/lib/firmware/brcm/brcmfmac43439-sdio*
+    - path-include=/usr/lib/firmware/brcm/BCM4343A2*
+    - path-exclude=/usr/lib/firmware/cypress/*
+    - path-include=/usr/lib/firmware/cypress/cyfmac43439-sdio*
+    - path-include=/usr/lib/firmware/cypress/cyfmac43455-sdio-standard.bin
+    - path-include=/usr/lib/firmware/cypress/cyfmac43455-sdio-minimal.bin
+    - path-exclude=/usr/lib/raspi-firmware/*
+    - path-include=/usr/lib/raspi-firmware/bootcode.bin
+    - path-include=/usr/lib/raspi-firmware/start.elf
+    - path-include=/usr/lib/raspi-firmware/fixup.dat
+    - path-include=/usr/lib/raspi-firmware/start_cd.elf
+    - path-include=/usr/lib/raspi-firmware/fixup_cd.dat
+    - path-include=/usr/lib/raspi-firmware/LICENCE.broadcom
+    - path-exclude=/usr/lib/modules/*/dtb/broadcom/*
+    - path-include=/usr/lib/modules/*/dtb/broadcom/bcm2710-rpi-cm0.dtb
+  customize-hooks:
+    - |-
+      set -eu
+      debs="$SRCROOT/../out/debs"
+      for p in pupinos-kernel-zero pupinos-hw-zero- pupinos-setup; do
+        ls "$debs/$p"*.deb >/dev/null 2>&1 || { echo "missing $debs/$p*.deb: run packages/*/build.sh first" >&2; exit 1; }
+      done
+      mkdir -p "$1/tmp/pupinos-debs"
+      cp "$debs"/*.deb "$1/tmp/pupinos-debs/"
+      chroot "$1" sh -c 'apt-get install -y --no-install-recommends /tmp/pupinos-debs/*.deb'
+      rm -rf "$1/tmp/pupinos-debs"
+      if chroot "$1" dpkg-query -W -f='${Status}' initramfs-tools 2>/dev/null | grep -q 'ok installed'; then
+        echo "initramfs-tools got installed" >&2; exit 1
+      fi
+    - echo "$IGconf_device_hostname" > $1/etc/hostname

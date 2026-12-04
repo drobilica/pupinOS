@@ -1,0 +1,14 @@
+[Unit]
+Description=pupinOS first boot: grow the root filesystem, make SSH host keys
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target ssh.service NetworkManager.service
+ConditionPathExists=!/var/lib/pupinos/firstboot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/pupinos/firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

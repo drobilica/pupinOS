@@ -1,0 +1,22 @@
+# pupinOS zero: M5Stack CardputerZero (Raspberry Pi CM0)
+gpu_mem=32
+disable_splash=1
+dtparam=i2c_arm=on
+dtparam=i2s=on
+dtparam=spi=on
+dtparam=audio=off
+dtparam=act_led_trigger=none
+camera_auto_detect=0
+display_auto_detect=0
+auto_initramfs=0
+dtoverlay=vc4-kms-v3d,cma-64,nohdmi
+max_framebuffers=2
+disable_fw_kms_setup=1
+arm_64bit=1
+disable_overscan=1
+dtoverlay=dwc2
+dtoverlay=cardputerzero-v5-overlay
+dtoverlay=bq27220_v5
+dtoverlay=gpio-ir,gpio_pin=13,gpio_pull=up
+dtoverlay=gpio-ir-tx,gpio_pin=12
+dtoverlay=spi0-spidev2-gpio22-overlay

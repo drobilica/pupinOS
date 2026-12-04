@@ -1,6 +1,7 @@
+cache/
 work/
 out/
-cache/
 local/
 *.img
 *.img.*
+target/

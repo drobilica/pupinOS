@@ -1,0 +1,10 @@
+device:
+  layer: pupinos-cardputerzero
+  hostname: pupin-zero
+  user1: pupin
+  user1sudo: nopasswd
+  user1groups: adm,dialout,audio,users,video,plugdev,input,spi,i2c,gpio,render,netdev,bluetooth
+
+image:
+  layer: pupinos-mbr
+  name: pupinOS-zero

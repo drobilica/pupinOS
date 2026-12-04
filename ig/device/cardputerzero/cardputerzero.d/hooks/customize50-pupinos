@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+root=$1
+overlay=$IGconf_device_assetdir/cardputerzero.d/customize.overlay
+(cd "$overlay" && find . -mindepth 1 -print0) | (cd "$root" && xargs -0 chown -h 0:0)
+rm -f "$root"/etc/ssh/ssh_host_*
+: > "$root/etc/machine-id"
+rm -f "$root/var/lib/dbus/machine-id"
+install -d "$root/var/lib/systemd/linger"
+touch "$root/var/lib/systemd/linger/$IGconf_device_user1"
+chroot "$root" systemctl preset-all
+chroot "$root" systemctl --global preset-all
+chroot "$root" systemctl disable NetworkManager-wait-online.service

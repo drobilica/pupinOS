@@ -1,0 +1,58 @@
+# METABEGIN
+# X-Env-Layer-Name: pupinos-trixie-slim
+# X-Env-Layer-Category: base
+# X-Env-Layer-Desc: Minimal Debian trixie arm64 with the Raspberry Pi archive.
+#  Like debian-trixie-arm64-slim, without console keymaps (console-setup).
+#  C.UTF-8 and UTC until first boot applies the user's settings.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: rpi-debian-trixie
+# METAEND
+---
+mmdebstrap:
+  architectures:
+    - arm64
+  mode: auto
+  variant: custom
+  suite: trixie
+  mirrors:
+    - ${IGTOP}/templates/debian/apt/trixie.sources
+  packages:
+    - perl-base
+    - findutils
+    - dpkg
+    - apt
+    - libc-bin
+    - base-files
+    - base-passwd
+    - debianutils
+    - bash
+    - diffutils
+    - util-linux
+    - sed
+    - grep
+    - gzip
+    - udev
+    - e2fsprogs
+    - linux-sysctl-defaults
+    - debian-archive-keyring
+    - coreutils
+  setup-hooks:
+    - mkdir -p $1/usr/bin
+    - ln -s bash $1/usr/bin/sh
+  aptopts:
+    - APT::Install-Suggests "false"
+    - APT::Install-Recommends "false"
+  dpkgopts:
+    - path-exclude=/usr/share/man/*
+    - path-exclude=/usr/share/locale/*
+    - path-include=/usr/share/locale/locale.alias
+    - path-exclude=/usr/share/doc/*
+    - path-include=/usr/share/doc/*/copyright
+    - path-exclude=/usr/share/{info,omf,help,gnome/help}/*
+    - path-exclude=/usr/share/lintian/*
+  essential-hooks:
+    - echo tzdata tzdata/Areas select Etc | chroot $1 debconf-set-selections
+    - echo tzdata tzdata/Zones/Etc select UTC | chroot $1 debconf-set-selections
+    - echo locales locales/locales_to_be_generated multiselect C.UTF-8 UTF-8 | chroot $1 debconf-set-selections
+    - echo locales locales/default_environment_locale select C.UTF-8 | chroot $1 debconf-set-selections
+    - printf 'LANG=C.UTF-8\n' > $1/etc/locale.conf
