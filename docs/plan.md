@@ -284,7 +284,10 @@ Raspberry Pi's documentation does not say which boards support it.
 
 `kernel-trial` on the device: a staged kernel in `trial/` (`os_prefix=trial/` in
 `tryboot.txt`) booted once and was promoted when pupinUI came up. With pupinUI broken it was
-not promoted, and the next normal boot marked it failed and stayed on the old kernel.
+not promoted and the device rebooted to the old kernel; after two such tries the kernel set
+is not staged again.
+Not covered: a kernel rebuilt under the same ABI name replaces the running kernel's modules
+in place, and `raspi-firmware` updates `bootcode.bin`/`start.elf` on the live partition.
 
 ### Tools ruled out
 
