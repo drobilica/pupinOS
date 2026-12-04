@@ -6,20 +6,24 @@ S=/var/lib/pupinos/kernel-trial
 DTB=bcm2710-rpi-cm0.dtb
 READY=/run/pupinui/ready
 READY_WAIT=120
+TRIES=2
 
 say() { echo "kernel-trial: $*" >&2; }
 
 tryboot() { [ "$(od -An -tu4 --endian=big /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d ' ')" = 1 ]; }
 
-target() {
-    for k in $(ls /boot/vmlinuz-*-rpi-v8 2>/dev/null | sed 's|^/boot/vmlinuz-||' | sort -rV); do
-        [ -d "/usr/lib/modules/$k/updates/pupinos" ] && { echo "$k"; return; }
-    done
-}
-
 m5_overlays() { ls /usr/lib/modules/"$1"/dtb/overlays/*.dtbo 2>/dev/null || true; }
 
 set_id() { { cat "/boot/vmlinuz-$1" "/usr/lib/linux-image-$1/broadcom/$DTB"; for o in $(m5_overlays "$1"); do cat "$o"; done; } | sha256sum | cut -c1-16; }
+
+failed() { grep -qx "$1" "$S/failed" 2>/dev/null; }
+
+target() {
+    for k in $(ls /boot/vmlinuz-*-rpi-v8 2>/dev/null | sed 's|^/boot/vmlinuz-||' | sort -rV); do
+        [ -d "/usr/lib/modules/$k/updates/pupinos" ] || continue
+        failed "$(set_id "$k")" || { echo "$k"; return; }
+    done
+}
 
 differs() {
     cmp -s "/boot/vmlinuz-$1" "$FW/kernel8.img" || return 0
@@ -32,62 +36,86 @@ clear_trial() { rm -rf "$TRIAL" "$FW/tryboot.txt" "$S/pending" "$S/tried"; }
 
 stage() {
     k=$(target)
-    [ -n "$k" ] || { say "no kernel with pupinOS drivers"; return 1; }
+    [ -n "$k" ] || return 1
     if ! differs "$k"; then clear_trial; return 1; fi
     [ -n "$(m5_overlays "$k")" ] || { say "$k has no M5 overlays, not staged"; return 1; }
     id=$(set_id "$k")
-    [ "$(cat "$S/failed" 2>/dev/null)" != "$id" ] || { say "$k ($id) failed its trial before"; return 1; }
     clear_trial
-    mkdir -p "$TRIAL/overlays" "$S"
-    cp "/boot/vmlinuz-$k" "$TRIAL/kernel8.img"
-    cp "/usr/lib/linux-image-$k/broadcom/$DTB" "$TRIAL/"
-    cp /usr/lib/linux-image-"$k"/overlays/*.dtbo /usr/lib/linux-image-"$k"/overlays/README "$TRIAL/overlays/"
-    cp $(m5_overlays "$k") "$TRIAL/overlays/"
-    cp "$FW/cmdline.txt" "$TRIAL/"
-    sync -f "$FW"
-    { cat "$FW/config.txt"; printf '\n[all]\nos_prefix=trial/\n'; } > "$FW/tryboot.txt"
-    printf '%s %s\n' "$k" "$id" > "$S/pending"
-    sync -f "$FW"
+    mkdir -p "$TRIAL/overlays" "$S" || return 1
+    cp "/boot/vmlinuz-$k" "$TRIAL/kernel8.img" || return 1
+    cp "/usr/lib/linux-image-$k/broadcom/$DTB" "$TRIAL/" || return 1
+    cp /usr/lib/linux-image-"$k"/overlays/*.dtb* /usr/lib/linux-image-"$k"/overlays/README "$TRIAL/overlays/" || return 1
+    cp $(m5_overlays "$k") "$TRIAL/overlays/" || return 1
+    printf '%s pupinos.trial=%s panic=10\n' "$(cat "$FW/cmdline.txt")" "$id" > "$TRIAL/cmdline.txt" || return 1
+    sync -f "$FW" || return 1
+    { cat "$FW/config.txt"; printf '\n[all]\nos_prefix=trial/\n'; } > "$FW/tryboot.txt" || return 1
+    printf '%s %s\n' "$k" "$id" > "$S/pending" || return 1
+    sync -f "$FW" && sync -f "$S"
     say "$k ($id) staged for a trial boot"
 }
 
 replace() {
-    cp "$1" "$2.new"
-    sync -f "$FW"
+    cp "$1" "$2.new" || return 1
+    sync -f "$FW" || return 1
     mv "$2.new" "$2"
 }
 
 promote() {
     [ -e "$TRIAL/kernel8.img" ] || { rm -f "$S/promoting"; return 0; }
     touch "$S/promoting"
+    sync -f "$S"
     for o in "$TRIAL"/overlays/*; do
-        cmp -s "$o" "$FW/overlays/${o##*/}" || replace "$o" "$FW/overlays/${o##*/}"
+        cmp -s "$o" "$FW/overlays/${o##*/}" || replace "$o" "$FW/overlays/${o##*/}" || return 1
     done
-    replace "$TRIAL/$DTB" "$FW/$DTB"
-    replace "$TRIAL/kernel8.img" "$FW/kernel8.img"
+    replace "$TRIAL/$DTB" "$FW/$DTB" || return 1
+    replace "$TRIAL/kernel8.img" "$FW/kernel8.img" || return 1
     sync -f "$FW"
     say "$(cut -d' ' -f1 "$S/pending") promoted"
+    rm -f "$S/tries"
     clear_trial
     sync -f "$FW"
     rm -f "$S/promoting"
+    sync -f "$S"
+}
+
+give_up() {
+    k=$(cut -d' ' -f1 "$1")
+    id=$(cut -d' ' -f2 "$1")
+    n=$(grep -x "$id [0-9]*" "$S/tries" 2>/dev/null | cut -d' ' -f2 || true)
+    n=$((${n:-0} + 1))
+    if [ "$n" -ge "$TRIES" ]; then
+        echo "$id" >> "$S/failed"
+        rm -f "$S/tries"
+        say "$k ($id) failed $n trials, staying on the current kernel"
+    else
+        echo "$id $n" > "$S/tries"
+        say "$k ($id) trial $n of $TRIES failed"
+    fi
+    clear_trial
+    sync -f "$FW" && sync -f "$S"
 }
 
 boot() {
     if [ -e "$S/promoting" ]; then
         promote
-    elif tryboot; then
-        [ -e "$S/pending" ] || exit 0
-        if [ "$(uname -r)" != "$(cut -d' ' -f1 "$S/pending")" ]; then
-            say "tryboot did not start $(cut -d' ' -f1 "$S/pending"), not promoted"
-            exit 0
+    elif tryboot && [ -e "$S/pending" ]; then
+        id=$(cut -d' ' -f2 "$S/pending")
+        if ! grep -qw "pupinos.trial=$id" /proc/cmdline; then
+            say "tryboot did not start the staged kernel"
+            give_up "$S/pending"
+            exec systemctl reboot
         fi
         i=0
         while [ ! -e "$READY" ] && [ $i -lt $READY_WAIT ]; do sleep 1; i=$((i + 1)); done
-        if [ -e "$READY" ]; then promote; else say "home screen did not come up, kernel not promoted"; fi
+        if [ -e "$READY" ]; then
+            promote
+        else
+            say "home screen did not come up"
+            give_up "$S/pending"
+            exec systemctl reboot
+        fi
     elif [ -e "$S/tried" ]; then
-        cut -d' ' -f2 "$S/tried" > "$S/failed"
-        say "$(cut -d' ' -f1 "$S/tried") failed its trial, staying on $(uname -r)"
-        clear_trial
+        give_up "$S/tried"
     fi
 }
 
@@ -97,7 +125,7 @@ case ${1:-} in
     reboot)
         if [ ! -e "$S/promoting" ] && stage; then
             cp "$S/pending" "$S/tried"
-            sync
+            sync -f "$S"
             exec systemctl reboot --reboot-argument="0 tryboot"
         fi
         exec systemctl --no-block reboot ;;
