@@ -20,9 +20,9 @@ repo at drobilica.com/apt). A pupinUI feature that calls a pupinOS helper needs 
 
 The same loop on every machine and in every pupin repo (pupinOS, pupinUI, pupinRF, megalink, apt):
 
-1. **Change.** Small, focused commits. Keep code comments few and one line, only for what the
-   code cannot say (a measured hardware fact, the reason for a workaround, `SAFETY:`). Longer
-   explanations go in `docs/` or the commit message.
+1. **Change.** Small, focused commits. Don't overexplain. No code comments unless truly
+   necessary (a measured hardware fact, the reason for a workaround, `SAFETY:`), and then one
+   line. Docs and commit messages stay short.
 2. **Test.** Run the checks above; they must pass with no warnings.
 3. **Device check** when the change touches hardware, boot, packaging or anything the user
    sees on the screen: deploy to the test device and confirm it works there. Stopping and
