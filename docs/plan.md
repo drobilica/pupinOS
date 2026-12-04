@@ -282,6 +282,10 @@ read about 23 MB/s. tryboot works on the CM0: `sudo reboot '0 tryboot'` booted
 reboot was back on `config.txt`. `autoboot.txt` partition switching is untested, and
 Raspberry Pi's documentation does not say which boards support it.
 
+`kernel-trial` on the device: a staged kernel in `trial/` (`os_prefix=trial/` in
+`tryboot.txt`) booted once and was promoted when pupinUI came up. With pupinUI broken it was
+not promoted, and the next normal boot marked it failed and stayed on the old kernel.
+
 ### Tools ruled out
 
 - pi-gen: builds Raspberry Pi OS by adding stages (the stock image is pi-gen stage 4);
@@ -293,7 +297,8 @@ Raspberry Pi's documentation does not say which boards support it.
 ## Roadmap
 
 Done: the `cardputerzero` layer, M5 drivers built from source and packaged, first-boot
-setup (grow root, host keys, Imager settings), CI image build, USB debugging.
+setup (grow root, host keys, Imager settings), CI image build, USB debugging, pupinUI and
+the apt source in the image, kernel updates through tryboot (`kernel-trial`), `updates`.
 
 **Before the first flash** (no hardware needed):
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=pupinOS kernel trial check
+After=pupinui.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/pupinos/kernel-trial boot
+
+[Install]
+WantedBy=multi-user.target

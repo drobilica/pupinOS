@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+kver=$1
+exec </dev/null >&2
+eval set -- "$DEB_MAINT_PARAMS"
+[ "$1" = configure ] || exit 0
+! ischroot || exit 0
+exec /usr/lib/pupinos/kernel-trial stage "$kver"

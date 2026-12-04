@@ -1,0 +1,68 @@
+#!/bin/sh
+set -eu
+FW=/boot/firmware
+TRIAL=$FW/trial
+S=/var/lib/pupinos/kernel-trial
+DTB=bcm2710-rpi-cm0.dtb
+READY=/run/pupinui/ready
+READY_WAIT=120
+
+say() { echo "kernel-trial: $*" >&2; }
+
+tryboot() { [ "$(od -An -tu4 --endian=big /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d ' ')" = 1 ]; }
+
+stage() {
+    kver=$1
+    [ "$(cat "$S/failed" 2>/dev/null)" != "$kver" ] || { say "$kver failed its trial before, not staged"; return 0; }
+    [ "$kver" != "$(uname -r)" ] || [ "${2:-}" = force ] || { rm -rf "$TRIAL" "$FW/tryboot.txt" "$S/pending"; return 0; }
+    rm -rf "$TRIAL"
+    mkdir -p "$TRIAL/overlays" "$S"
+    cp "/boot/vmlinuz-$kver" "$TRIAL/kernel8.img"
+    cp "/usr/lib/linux-image-$kver/broadcom/$DTB" "$TRIAL/"
+    cp /usr/lib/linux-image-"$kver"/overlays/*.dtbo /usr/lib/linux-image-"$kver"/overlays/README "$TRIAL/overlays/"
+    if [ -d "/usr/lib/modules/$kver/dtb/overlays" ]; then
+        cp /usr/lib/modules/"$kver"/dtb/overlays/*.dtbo "$TRIAL/overlays/"
+    fi
+    cp "$FW/cmdline.txt" "$TRIAL/"
+    { cat "$FW/config.txt"; printf '\n[all]\nos_prefix=trial/\n'; } > "$FW/tryboot.txt"
+    echo "$kver" > "$S/pending"
+    sync -f "$FW"
+    say "$kver staged for a trial boot"
+}
+
+promote() {
+    kver=$(cat "$S/pending")
+    cp "$TRIAL/overlays/"* "$FW/overlays/"
+    cp "$TRIAL/$DTB" "$FW/$DTB.new" && mv "$FW/$DTB.new" "$FW/$DTB"
+    cp "$TRIAL/kernel8.img" "$FW/kernel8.img.new" && mv "$FW/kernel8.img.new" "$FW/kernel8.img"
+    rm -rf "$TRIAL" "$FW/tryboot.txt" "$S/pending" "$S/tried"
+    sync -f "$FW"
+    say "$kver promoted"
+}
+
+boot() {
+    if tryboot; then
+        [ -e "$S/pending" ] || exit 0
+        i=0
+        while [ ! -e "$READY" ] && [ $i -lt $READY_WAIT ]; do sleep 1; i=$((i + 1)); done
+        if [ -e "$READY" ]; then promote; else say "home screen did not come up, kernel not promoted"; fi
+    elif [ -e "$S/tried" ]; then
+        mv "$S/tried" "$S/failed"
+        rm -rf "$TRIAL" "$FW/tryboot.txt" "$S/pending"
+        say "$(cat "$S/failed") failed its trial, staying on $(uname -r)"
+    fi
+}
+
+case ${1:-} in
+    stage) stage "$2" "${3:-}" ;;
+    pending) cat "$S/pending" ;;
+    boot) boot ;;
+    reboot)
+        if [ -e "$S/pending" ] && [ -e "$FW/tryboot.txt" ]; then
+            cp "$S/pending" "$S/tried"
+            sync
+            exec systemctl reboot --reboot-argument="0 tryboot"
+        fi
+        exec systemctl --no-block reboot ;;
+    *) echo "usage: kernel-trial stage KVER [force] | pending | boot | reboot" >&2; exit 2 ;;
+esac
