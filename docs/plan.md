@@ -1,0 +1,200 @@
+# pupinOS design
+
+Design as of 2026-12-04. Items marked *default* are proposals that can still change.
+
+## Goal
+
+A minimal, fast-booting image for the M5Stack CardputerZero (edition **zero**, Raspberry Pi
+CM0): no desktop, a home screen with Settings and a terminal, apt updates, nothing
+personal baked in.
+
+## Image build
+
+- **Tool: rpi-image-gen**, Raspberry Pi's image builder.
+- **Own device layer `cardputerzero`.** It does not build on the stock `rpizero2w` layer,
+  because that layer chain pulls the Pi 4/5 EEPROM tools and their dependencies. It starts
+  from the slim Debian trixie base and adds only the Raspberry Pi pieces we need.
+- **Disk layout: MBR `simple_dual`** (layer `image-rpios`): FAT boot partition + ext4 root,
+  fstab by `partuuid`. The CM0 boots MBR only.
+- **No A/B.** rpi-image-gen's A/B stack needs GPT. Kernel updates use tryboot (see Updates).
+- **Where it builds:** GitHub `ubuntu-26.04-arm` runners (native arm64), inside a Debian
+  trixie container. The same build runs on a PC under qemu.
+- **Nothing personal in the image.** Wi-Fi, SSH keys, user and locale come from Raspberry
+  Pi Imager at flash time.
+- Root mounted `noatime`; journald volatile; zram swap.
+
+## Packages
+
+Measured on a test build (536 MB installed, 243 packages) and checked against what runs on
+the device.
+
+### Not installed
+
+| Package(s) | ~MB | Why it is safe |
+|---|---|---|
+| `rpi-eeprom`, Python 3, `python3-pycryptodome`, `binutils`, `pciutils`, `flashrom` | 130 | Pi 4/5 EEPROM tooling; the CM0 has no EEPROM. Python and binutils are only there for it. |
+| `perl`, `libperl5.40`, `perl-modules-5.40`, `raspi-utils-dt` | 52 | only `raspi-utils-dt` (runtime `dtoverlay`) needs full Perl; overlays load at boot from `config.txt`. `perl-base` stays (dpkg needs it). |
+| `console-setup`, `keyboard-configuration`, `kbd`, `xkb-data` | 20 | the device keymap is plain US, which is also the kernel default |
+| `raspi-config`, `whiptail`, `parted` and their libraries | 4 | the Settings app replaces them |
+| `iwd` | 3 | NetworkManager handles Wi-Fi |
+| `wget`, `net-tools`, `raspinfo`, `i2c-tools` | 5 | not used on the device |
+| man pages and docs | 14 | license files (`copyright`) stay |
+
+### Trimmed with dpkg path excludes
+
+| What | ~MB | Kept |
+|---|---|---|
+| Wi-Fi firmware | 19 | `brcm/brcmfmac43439-sdio*` (the CM0 chip is a CYW43439) |
+| Bluetooth firmware | — | `brcm/BCM4343A2.raspberrypi,0-compute-module.hcd` |
+| boot firmware | ~35 on the boot partition | `bootcode.bin`, `start.elf`, `fixup.dat` (the CM0 runs the plain `start` variant; every `*4*` file is Pi 4) |
+
+### Kept
+
+| Package(s) | Why |
+|---|---|
+| kernel + modules, `raspi-firmware` | needed; trimming modules is fragile |
+| systemd, udev, libc, coreutils, bash, apt, dpkg, `perl-base` | base system |
+| `network-manager`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill`, `systemd-resolved` | network; one D-Bus API for Settings; also covers the built-in USB Ethernet chip and Bluetooth tethering |
+| `bluez`, `bluez-firmware` | Bluetooth |
+| `pipewire`, `pipewire-pulse`, `wireplumber`, `libspa-0.2-bluetooth` | sound, including Bluetooth headphones |
+| `pulseaudio-utils`, `alsa-utils` | `pacat`, `aplay`, `amixer` |
+| `v4l-utils` | `ir-ctl` for the IR transmitter and receiver |
+| `raspi-utils-core` | `pinctrl`, `vcgencmd` |
+| `openssh-server`, `openssh-client` | SSH and `scp` |
+| `cryptsetup` | 4.9 MB with its libraries |
+| `avahi-daemon`, `libnss-mdns` | `ssh <hostname>.local` |
+| `locales`, `tzdata` | locale and timezone from Imager |
+| `sudo`, `nano`, `less`, `zstd`, `e2fsprogs`, `rsync`, `procps`, `iproute2`, `iputils-ping` | small and practical; `rsync` is required by `raspi-firmware` |
+| `systemd-zram-generator` | compressed swap in RAM |
+
+Expected root size: about 270-300 MB before the network/Bluetooth/audio stack, about
+350-380 MB with it. Estimates until the real build.
+
+### Needs a boot test
+
+- **initramfs** (*default: remove if the device boots without it*): `initramfs-tools`,
+  `klibc-utils`, `cpio` and the 18 MB `initramfs8`. The SD card and ext4 drivers are built
+  into the Raspberry Pi kernel.
+
+## Hardware support
+
+M5Stack's drivers are built from source
+([m5stack-linux-dtoverlays](https://github.com/m5stack/m5stack-linux-dtoverlays), pinned
+commit) against the current Raspberry Pi kernel:
+
+- `pupinos-hw-zero-<kernel ABI>`: M5's modules, overlays, panel firmware, udev rules,
+  modules-load file. Version `<M5 commit date>-<revision>`.
+- `pupinos-kernel-zero`: metapackage, `Depends: linux-image-<abi> (= exact version),
+  pupinos-hw-zero-<abi>`. The kernel only moves together with matching drivers.
+
+We follow Raspberry Pi's current kernel; no kernel archive is kept. If a new kernel breaks
+M5's drivers, the metapackage holds devices on the last working one, which stays on
+Raspberry Pi's server for a long time. Published images contain their kernel.
+
+`config.txt` also loads `spi0-spidev2-gpio22-overlay` (NFC on the Cap accessory) at boot.
+GPIO22 is otherwise unused; without the Cap, the extra `/dev/spidev0.2` is harmless.
+
+What the drivers are: most are M5-patched mainline drivers. The real changes are in the
+keyboard (hold timer, LEDs), the battery gauge (battery profile, extra sysfs), the panel
+(sysfs `reset`, re-init) and the backlight. M5's own drivers are `cardputerzero-audio`,
+`m5ioe1`, `gpio-forwarder` and `powerfail_suo`. The Lite loads 11 of the 16 modules.
+
+## First boot
+
+- Grow the root partition and filesystem to fill the card. Neither rpi-image-gen nor
+  systemd does this on MBR (`systemd-repart` is GPT-only).
+- Generate SSH host keys and machine-id.
+- **Settings from Raspberry Pi Imager:** user, Wi-Fi, SSH key, hostname, locale, timezone,
+  Wi-Fi country. Imager writes them to the boot partition in cloud-init's NoCloud format
+  (`ds=nocloud` in `cmdline.txt`). pupinOS reads those files itself, without installing
+  cloud-init. *To verify:* exactly which files and keys the current Imager writes for a
+  custom image.
+- Defaults when Imager settings are absent: `C.UTF-8`, UTC, no Wi-Fi country.
+
+## Boot speed
+
+Measured on the stock image (kernel 11.3 s + userspace 17.2 s; launcher about 23 s after
+kernel start, on a failing SD card): 6.5 s initramfs fsck repairing the card, about 1.8 s
+unpacking the initramfs, about 3.5 s systemd loading units, NetworkManager 8.2 s on the
+critical chain, FAT boot partition fsck 1.4 s, `e2scrub_reap` 2.2 s, user session 2.0 s.
+
+Design:
+
+1. **The home screen is a system service started early**, needing only the screen and
+   keyboard, not the network or a user session. Wi-Fi joins in the background.
+2. No initramfs (if the boot test passes).
+3. Boot partition fsck off (`/etc/fstab` pass 0). Root is still checked.
+4. Only the services we use; `e2scrub_reap`, `keyboard-setup` and similar disabled.
+5. PipeWire socket-activated: it starts when something first plays sound.
+6. To measure: `disable_splash=1`, `initial_turbo`, `start_cd.elf`.
+
+Target: home screen about 6-8 s after the kernel starts.
+
+## Updates
+
+- Settings → Updates runs apt against `https://drobilica.com/apt` (*default* URL).
+- Kernel updates: the new kernel and driver package install next to the old ones,
+  `tryboot.txt` selects them for one boot, and they are promoted only if the screen and
+  keyboard come up. Otherwise the next boot is on the old kernel. tryboot is tested on the
+  CM0.
+
+## CI and publishing
+
+- CI builds the driver package and kernel metapackage for the current Raspberry Pi kernel,
+  then the image. Images are released on GitHub Releases as `.img.xz`.
+- Packages go to a signed apt repo on GitHub Pages; the signing key is a GitHub secret.
+- Weekly job: checks for a new Raspberry Pi kernel and new commits in M5's driver
+  directories and rebuilds when either is newer. *Default:* publish automatically (tryboot
+  rolls back a bad kernel); open an issue if the build fails.
+- Image names: `pupinOS-zero-YYYY.MM.N` (*default*).
+
+## Home screen v1
+
+- Launcher with Settings (Wi-Fi, Bluetooth, display, sound, battery, date/time/locale,
+  Updates, About) and a 40x10 terminal.
+- *Default:* app installer in v1.1.
+- *Default:* after 3 crashes in a row, fall back to a text login on the screen.
+
+## Findings
+
+### rpi-image-gen test build (2026-12-04)
+
+Commit `71f9426`; device `rpizero2w`, image `image-rpios`, `devid_scheme: partuuid`, base
+`trixie-minbase`. In a privileged trixie container on x86 under qemu: dependencies 27 s,
+build 667 s. Output 1.67 GiB raw, 213 MiB `.zst`; MBR 104 MB FAT + 1.6 GB ext4;
+243 packages, about 540 MB used; kernel unpinned, with initramfs; SBOM produced. Nothing
+grows the root partition. Its minimal base uses iwd; `network-manager` and
+`network-manager-iwd` layers also exist.
+
+rpi-image-gen has no CM0 device; the Zero 2 W is the closest (same BCM2710A1 chip family,
+MBR boot, same Broadcom Wi-Fi/Bluetooth driver). Its A/B stack (`image-rota`,
+`slot-state`) requires `boot:gpt`, set only for Pi 4/5 and CM4/CM5; the only MBR layout
+is `simple_dual`.
+
+### Device facts
+
+Wi-Fi CYW43439, Bluetooth BCM4343A2, boot firmware variant `start`, keymap US pc105, SD
+read about 23 MB/s. tryboot works on the CM0: `sudo reboot '0 tryboot'` booted
+`tryboot.txt`, `/proc/device-tree/chosen/bootloader/tryboot` read 1, and the next normal
+reboot was back on `config.txt`. `autoboot.txt` partition switching is untested, and
+Raspberry Pi's documentation does not say which boards support it.
+
+### Tools ruled out
+
+- pi-gen: builds Raspberry Pi OS by adding stages (the stock image is pi-gen stage 4);
+  wrong direction for a minimal image.
+- Stripping Raspberry Pi OS Lite: the same packages to fight.
+- mkosi: GPT images only.
+- Buildroot: smallest and fastest, but no apt, so no package updates.
+
+## Next steps
+
+1. `cardputerzero` layer with the package list above; compare its size with the test build.
+2. Build M5's modules from source against the current kernel headers; compare with the
+   stock binaries; package `pupinos-hw-zero-<abi>` and `pupinos-kernel-zero`.
+3. Check what Raspberry Pi Imager writes for a custom image.
+4. First-boot script: grow root, host keys, Imager settings.
+5. Boot test on hardware: screen, keyboard, battery, sound, Wi-Fi, Bluetooth audio, Cap,
+   IR; boot time; initramfs removal.
+6. CI, signed apt repo, releases.
+7. Weekly kernel/driver check.

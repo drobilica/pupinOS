@@ -1,0 +1,6 @@
+work/
+out/
+cache/
+local/
+*.img
+*.img.*
