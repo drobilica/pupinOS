@@ -1,0 +1,16 @@
+[package]
+name = "pupinos-setup"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "pupinOS first boot: applies Raspberry Pi Imager settings without cloud-init"
+repository = "https://github.com/drobilica/pupinOS"
+
+[dependencies]
+yaml-rust2 = { version = "0.10", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
