@@ -1,0 +1,52 @@
+name: packages
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build and publish even if nothing changed
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  packages:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-updates.sh | tee -a "$GITHUB_OUTPUT"
+      - name: build
+        if: steps.check.outputs.build == 'true' || inputs.force
+        env:
+          M5_REF: ${{ steps.check.outputs.m5 }}
+        run: packages/hw-zero/build.sh "${{ steps.check.outputs.kabi }}"
+      - name: publish (drobilica.com/apt picks it up within the hour)
+        if: steps.check.outputs.build == 'true' || inputs.force
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view packages >/dev/null 2>&1; then
+            gh release create packages --title "Packages" --latest=false \
+              --notes "Driver and kernel packages for drobilica.com/apt, rebuilt weekly when Raspberry Pi's kernel or M5Stack's drivers change."
+          fi
+          gh release upload packages --clobber out/debs/*.deb
+          for a in $(gh release view packages --json assets --jq '.assets[].name'); do
+            [ -e "out/debs/$a" ] || gh release delete-asset packages "$a" -y
+          done
+      - name: report a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Package build failed: kernel ${{ steps.check.outputs.kabi }}, M5 ${{ steps.check.outputs.m5 }}" \
+            --body "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

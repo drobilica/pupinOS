@@ -6,6 +6,6 @@ cd "$(dirname "$0")/../.."
 mkdir -p out/debs cache
 
 engine=$(command -v podman || command -v docker)
-exec "$engine" run --rm --platform linux/arm64 \
+exec "$engine" run --rm --platform linux/arm64 -e M5_REF \
   -v "$PWD":/src -w /src \
   docker.io/library/debian:trixie packages/hw-zero/inside.sh "${1:-}"

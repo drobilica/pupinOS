@@ -2,7 +2,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 src=$PWD
-m5ref=$(cat packages/hw-zero/m5.ref)
+m5ref=${M5_REF:-$(cat packages/hw-zero/m5.ref)}
 rev=${PUPINOS_HW_REV:-3}
 
 install -m 644 keys/raspberrypi-archive-keyring.pgp /usr/share/keyrings/raspberrypi-archive-keyring.pgp
@@ -27,7 +27,7 @@ work=$(mktemp -d)
 git -C "$work" init -q
 git -C "$work" fetch -q --depth 1 https://github.com/m5stack/m5stack-linux-dtoverlays "$m5ref"
 git -C "$work" checkout -q FETCH_HEAD
-m5date=$(TZ=UTC git -C "$work" log -1 --format=%cd --date=format-local:%Y%m%d)
+m5date=$(TZ=UTC git -C "$work" log -1 --format=%cd --date=format-local:%Y%m%d.%H%M%S)
 
 kdir=/usr/src/linux-headers-$kabi
 for d in CardputerZero es8389-1.0 st7789v-1.0 tca8418-1.0 m5ioe1-1.0 bq27220-1.0; do
@@ -77,6 +77,7 @@ Depends: linux-image-$kabi
 Section: kernel
 Priority: optional
 Homepage: https://github.com/drobilica/pupinOS
+X-M5-Commit: $m5ref
 Description: M5Stack CardputerZero drivers for kernel $kabi
  Screen, keyboard, battery gauge, audio, IO expander and power-fail modules,
  device tree overlays and panel firmware, built from M5Stack's source.
@@ -100,10 +101,11 @@ dpkg-deb --root-owner-group -Zxz -b "$root" "$src/out/debs/${pkg}_${ver}_arm64.d
 
 meta=$work/meta
 upstream=${kver#*:}
+mver=${upstream/-/+}-$rev
 install -d "$meta/DEBIAN"
 cat > "$meta/DEBIAN/control" <<CTL
 Package: pupinos-kernel-zero
-Version: ${upstream%%-*}-$rev
+Version: $mver
 Architecture: all
 Maintainer: drobilica <drobilica@users.noreply.github.com>
 Depends: linux-image-$kabi (= $kver), $pkg (>= $ver)
@@ -115,6 +117,6 @@ Description: Kernel for pupinOS zero (M5Stack CardputerZero)
  Pins the Raspberry Pi kernel to the version the CardputerZero drivers are
  built for, so the kernel only moves together with matching drivers.
 CTL
-dpkg-deb --root-owner-group -b "$meta" "$src/out/debs/pupinos-kernel-zero_${upstream%%-*}-${rev}_all.deb" >/dev/null
+dpkg-deb --root-owner-group -b "$meta" "$src/out/debs/pupinos-kernel-zero_${mver}_all.deb" >/dev/null
 echo "$kabi" > "$src/out/debs/KERNEL"
 ls -la "$src/out/debs"

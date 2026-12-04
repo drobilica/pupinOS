@@ -20,6 +20,6 @@ case $(uname -m) in
   *) echo "unsupported build host $(uname -m)" >&2; exit 1 ;;
 esac
 engine=$(command -v podman || command -v docker)
-exec "$engine" run --rm --privileged --platform "$platform" \
+exec "$engine" run --rm --privileged --platform "$platform" -e PUPINOS_VERSION \
   -v "$PWD":/src -v "$RIG_DIR":/rig \
   docker.io/library/debian:trixie /src/scripts/in-container.sh "$edition"
