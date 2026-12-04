@@ -3,7 +3,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 src=$PWD
 m5ref=$(cat packages/hw-zero/m5.ref)
-rev=${PUPINOS_HW_REV:-2}
+rev=${PUPINOS_HW_REV:-3}
 
 install -m 644 keys/raspberrypi-archive-keyring.pgp /usr/share/keyrings/raspberrypi-archive-keyring.pgp
 cat > /etc/apt/sources.list.d/raspi.sources <<SRC
@@ -55,6 +55,8 @@ install -m 644 "$work/modules/st7789v-1.0/99-cardputer-zero-lcd.rules" \
   "$work/modules/tca8418-1.0/99-cardputer-zero-keyboard.rules" \
   "$work/modules/CardputerZero/60-cardputerzero-leds.rules" "$root/usr/lib/udev/rules.d/"
 install -m 644 "$work/modules/CardputerZero/cardputerzero-leds.conf" "$root/usr/lib/tmpfiles.d/"
+echo 'ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video $sys$devpath/brightness", RUN+="/bin/chmod g+w $sys$devpath/brightness"' \
+  > "$root/usr/lib/udev/rules.d/61-pupinos-backlight.rules"
 # The overlay's panel is spi:st7789v_lcd, which no module claims, so udev never loads it.
 install -d "$root/usr/lib/modprobe.d"
 echo "alias spi:st7789v_lcd panel-mipi-dbi-m" > "$root/usr/lib/modprobe.d/pupinos-hw-zero-$kabi.conf"

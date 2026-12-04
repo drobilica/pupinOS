@@ -111,4 +111,13 @@ mmdebstrap:
       if chroot "$1" dpkg-query -W -f='${Status}' initramfs-tools 2>/dev/null | grep -q 'ok installed'; then
         echo "initramfs-tools got installed" >&2; exit 1
       fi
+      install -m 644 "$SRCROOT/../keys/pupinos-archive-keyring.pgp" "$1/usr/share/keyrings/"
+      cat > "$1/etc/apt/sources.list.d/pupinos.sources" <<'EOF'
+      Types: deb
+      URIs: https://drobilica.com/apt
+      Suites: trixie
+      Components: main
+      Signed-By: /usr/share/keyrings/pupinos-archive-keyring.pgp
+      EOF
+      chroot "$1" sh -c 'apt-get update && apt-get install -y --no-install-recommends pupinui'
     - echo "$IGconf_device_hostname" > $1/etc/hostname
