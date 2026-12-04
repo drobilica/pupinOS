@@ -75,12 +75,20 @@ key, Wi-Fi, hostname, timezone). On first boot pupinOS grows the root filesystem
 SSH host keys and applies those settings, then deletes them from the boot partition.
 SSH is only switched on when Imager provided a password or key.
 
+## USB debugging (ADB)
+
+Off by default; turn it on in Settings → Developer. Slide the USB switch left (this turns
+the USB hub and its ports off) and connect the top-right USB-C port to a computer. The
+first time a computer connects, the device asks whether to allow it; approved computers
+can be removed again in Settings. `adb shell`, `adb push` and `adb pull` then work over
+the cable.
+
 Without Imager settings the device boots as user `pupin` with SSH off.
 
 ## What's in the image
 
 Kernel and firmware, NetworkManager, Bluetooth, PipeWire audio (including Bluetooth
-headphones), SSH, and the home screen with Settings and a terminal. The full keep/remove
+headphones), SSH, ADB over USB, and the home screen with Settings and a terminal. The full keep/remove
 list, with the reason for each package, is in [docs/plan.md](docs/plan.md).
 
 ## Roadmap

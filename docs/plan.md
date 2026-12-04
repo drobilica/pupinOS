@@ -173,7 +173,7 @@ Our own layers, native x86 container. Output 688 MiB raw, 132 MiB `.zst`;
 `config.txt` is assembled from the `50-cardputerzero` fragment (the upstream
 `10-rpi-initramfs` fragment is blanked), the three M5 overlays are on the boot partition,
 no initramfs and no `initramfs-tools`, only `bcm2710-rpi-cm0.dtb`, 11 driver modules.
-287 packages, 380 MB root (303 packages and 419 MB before dropping netplan and Python).
+287 packages, 380 MB root; 293 packages and 386 MB with `adbd` (303 packages and 419 MB before dropping netplan and Python).
 Not booted yet.
 
 rpi-image-gen has no CM0 device; the Zero 2 W is the closest (same BCM2710A1 chip family,

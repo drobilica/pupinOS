@@ -26,3 +26,5 @@ disable systemd-confext.service
 disable systemd-pcrextend.socket
 disable rsync.service
 disable systemd-journald-audit.socket
+disable adbd.service
+disable adbd.socket

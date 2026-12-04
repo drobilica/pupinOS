@@ -1,0 +1,11 @@
+[Unit]
+Description=ADB key approval socket for the home screen
+
+[Socket]
+ListenSequentialPacket=/dev/socket/adbd
+SocketMode=0660
+SocketGroup=plugdev
+Service=adbd.service
+
+[Install]
+WantedBy=sockets.target

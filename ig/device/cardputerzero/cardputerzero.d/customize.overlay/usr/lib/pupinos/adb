@@ -1,0 +1,82 @@
+#!/bin/sh
+set -eu
+KEYS=/adb_keys
+G=/sys/kernel/config/usb_gadget/pupinos
+FFS=/dev/usb-ffs/adb
+
+die() { echo "adb: $*" >&2; exit 1; }
+
+valid_key() {
+    blob=${1%% *}
+    [ "$blob" != "$1" ] || return 1
+    [ ${#blob} -eq 700 ] || return 1
+    case $blob in *[!A-Za-z0-9+/=]*) return 1 ;; esac
+    [ "$(printf '%s' "$blob" | base64 -d 2>/dev/null | wc -c)" -eq 524 ]
+}
+
+fingerprint() { printf '%s' "${1%% *}" | base64 -d | sha256sum | cut -c1-16; }
+
+gadget_setup() {
+    modprobe libcomposite
+    udc=$(ls /sys/class/udc 2>/dev/null | head -1)
+    [ -n "$udc" ] || die "no USB device controller"
+    mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/ffs.adb"
+    echo 0x18d1 > "$G/idVendor"
+    echo 0x4ee7 > "$G/idProduct"
+    echo pupinOS > "$G/strings/0x409/manufacturer"
+    echo CardputerZero > "$G/strings/0x409/product"
+    echo "pupin-$(sha256sum /etc/machine-id | cut -c1-8)" > "$G/strings/0x409/serialnumber"
+    echo ADB > "$G/configs/c.1/strings/0x409/configuration"
+    echo 120 > "$G/configs/c.1/MaxPower"
+    [ -e "$G/configs/c.1/ffs.adb" ] || ln -s "$G/functions/ffs.adb" "$G/configs/c.1/"
+    mkdir -p "$FFS"
+    mountpoint -q "$FFS" || mount -t functionfs adb "$FFS"
+}
+
+gadget_activate() {
+    ls /sys/class/udc | head -1 > "$G/UDC"
+}
+
+gadget_reset() {
+    [ -d "$G" ] || return 0
+    echo "" > "$G/UDC" 2>/dev/null || true
+    umount "$FFS" 2>/dev/null || true
+    rm -f "$G/configs/c.1/ffs.adb"
+    rmdir "$G/configs/c.1/strings/0x409" "$G/configs/c.1" "$G/functions/ffs.adb" "$G/strings/0x409" "$G" 2>/dev/null || true
+}
+
+case ${1:-} in
+    gadget)
+        case ${2:-} in
+            setup) gadget_setup ;;
+            activate) gadget_activate ;;
+            reset) gadget_reset ;;
+            *) die "usage: adb gadget setup|activate|reset" ;;
+        esac ;;
+    enable) systemctl enable --now adbd.socket adbd.service ;;
+    disable) systemctl disable --now adbd.service adbd.socket ;;
+    status)
+        echo "adbd=$(systemctl is-active adbd.service || true)"
+        echo "usb=$(cat /sys/class/udc/*/state 2>/dev/null || echo none)" ;;
+    allow)
+        IFS= read -r key || die "no key on stdin"
+        valid_key "$key" || die "not an adb public key"
+        touch "$KEYS"; chmod 600 "$KEYS"
+        grep -qF "${key%% *}" "$KEYS" || printf '%s\n' "$key" >> "$KEYS"
+        fingerprint "$key" ;;
+    revoke)
+        fp=${2:-}; [ -n "$fp" ] || die "usage: adb revoke FINGERPRINT"
+        [ -f "$KEYS" ] || exit 0
+        tmp=$KEYS.new; : > "$tmp"; chmod 600 "$tmp"
+        while IFS= read -r line; do
+            valid_key "$line" && [ "$(fingerprint "$line")" = "$fp" ] || printf '%s\n' "$line" >> "$tmp"
+        done < "$KEYS"
+        mv "$tmp" "$KEYS"
+        systemctl try-restart adbd.service ;;
+    list)
+        [ -f "$KEYS" ] || exit 0
+        while IFS= read -r line; do
+            valid_key "$line" && printf '%s\t%s\n' "$(fingerprint "$line")" "${line#* }"
+        done < "$KEYS" ;;
+    *) die "usage: adb enable|disable|status|allow|revoke FP|list|gadget ..." ;;
+esac

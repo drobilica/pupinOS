@@ -1,0 +1,18 @@
+[Unit]
+Description=Android Debug Bridge over USB
+Requires=adbd.socket
+After=adbd.socket sys-kernel-config.mount
+Wants=sys-kernel-config.mount
+
+[Service]
+Type=notify
+Environment=ANDROID_SOCKET_adbd=3
+ExecStartPre=/usr/lib/pupinos/adb gadget setup
+ExecStart=/usr/lib/android-sdk/platform-tools/adbd
+ExecStartPost=/usr/lib/pupinos/adb gadget activate
+ExecStopPost=/usr/lib/pupinos/adb gadget reset
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -78,7 +78,9 @@ mmdebstrap:
     - alsa-utils
     - v4l-utils
     - systemd-zram-generator
+    - adbd
   dpkgopts:
+    - path-exclude=/usr/lib/modules-load.d/adbd.conf
     - path-exclude=/usr/lib/firmware/brcm/*
     - path-include=/usr/lib/firmware/brcm/brcmfmac43439-sdio*
     - path-include=/usr/lib/firmware/brcm/BCM4343A2*
