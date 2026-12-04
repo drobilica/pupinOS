@@ -2,6 +2,7 @@
 set -eu
 UNIT=pupinos-updates
 D=/run/pupinos-updates
+LOCK="-o DPkg::Lock::Timeout=120"
 export DEBIAN_FRONTEND=noninteractive
 
 busy() { case $(systemctl is-active "$UNIT" 2>/dev/null) in active | activating | deactivating) return 0 ;; esac; return 1; }
@@ -10,29 +11,27 @@ ui_version() { dpkg-query -W -f='${Version}' pupinui 2>/dev/null || true; }
 
 pending() { apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Inst ' || true; }
 
-needs_reboot() {
-    [ -e /run/reboot-required ] && return 0
-    [ -x /usr/lib/pupinos/kernel-trial ] && /usr/lib/pupinos/kernel-trial pending >/dev/null 2>&1
-}
+kernel() { dpkg-query -W -f='${Package} ${Version}\n' 'linux-image-*' pupinos-kernel-zero 'pupinos-hw-zero-*' 2>/dev/null || true; }
 
 result() { printf 'state=%s\ncount=%s\nreboot=%s\nui=%s\n' "$1" "$2" "$3" "$4" > "$D/result"; }
 
 run() {
     if [ "$1" = check ]; then
-        if apt-get update; then result checked "$(pending)" no no; else result failed 0 no no; fi
+        if apt-get $LOCK update; then result checked "$(pending)" no no; else result failed 0 no no; fi
         return
     fi
     before=$(ui_version)
-    if apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade; then
+    kbefore=$(kernel)
+    if apt-get $LOCK -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade; then
         ui=no; [ "$(ui_version)" = "$before" ] || ui=yes
-        reboot=no; ! needs_reboot || reboot=yes
+        reboot=no; [ "$(kernel)" = "$kbefore" ] || reboot=yes
         result installed "$(pending)" "$reboot" "$ui"
     else
         result failed "$(pending)" no no
     fi
 }
 
-last_line() { tr '\r' '\n' < "$D/log" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-200; }
+last_line() { tr '\r' '\n' 2>/dev/null <"$D/log" | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-200; }
 
 case ${1:-} in
     check | install)
@@ -41,8 +40,7 @@ case ${1:-} in
         mkdir -p "$D"
         echo "$1" > "$D/job"
         rm -f "$D/result"
-        systemd-run --quiet --unit="$UNIT" --collect -p StandardOutput="truncate:$D/log" \
-            -p StandardError="append:$D/log" "$0" run "$1" ;;
+        systemd-run --quiet --unit="$UNIT" --collect -p StandardOutput="truncate:$D/log" "$0" run "$1" ;;
     run) run "$2" ;;
     status)
         if busy; then
