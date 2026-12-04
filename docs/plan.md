@@ -196,11 +196,11 @@ pupinUI's own README has the details; what the OS provides for it:
   previous version starts; if that crashes too, a text login appears on the screen.
 - **Settings:** Wi-Fi, Bluetooth, display, sound, battery, date/time, Updates, Developer
   (USB debugging), power, About with a **hardware self-test** (screen, every key, battery,
-  sound, IR, Wi-Fi, Bluetooth, Cap; result saved to a file).
+  sound, IR, Wi-Fi, Bluetooth, Cap (skipped for now); result saved to a file).
 - **Reset:** "Reset settings" (home screen, Wi-Fi and Bluetooth pairings back to defaults)
-  and "Erase everything" (also installed apps and the user's files; asks twice). The OS is
+  and, planned, "Erase everything" (also installed apps and the user's files; asks twice). The OS is
   not reflashed.
-- **Terminal:** Spleen 6x12, 53x14.
+- **Terminal:** 40x9 under the status bar, TERM=linux, 500 lines of scrollback.
 - **Bluetooth v1:** audio out (headphones, speakers) and keyboards/gamepads.
 - **First boot without Imager settings:** straight to the home screen with defaults; Wi-Fi
   and the rest are set in Settings.
@@ -308,7 +308,9 @@ made it `fb1`. A boot progress screen needs the panel up from the initramfs or b
 
 Done: the `cardputerzero` layer, M5 drivers built from source and packaged, first-boot
 setup (grow root, host keys, Imager settings), CI image build, USB debugging, pupinUI and
-the apt source in the image, kernel updates through tryboot (`kernel-trial`), `updates`.
+the apt source in the image, kernel updates through tryboot (`kernel-trial`), `updates`,
+pupinUI 0.4.0 (Wi-Fi, Bluetooth, Sound, Updates, Ext/Grove 5V, Reset, self-test, Terminal, lock,
+Wi-Fi idle-off).
 
 **Before the first flash** (no hardware needed):
 
@@ -317,8 +319,9 @@ the apt source in the image, kernel updates through tryboot (`kernel-trial`), `u
 3. Kernel updates through tryboot in `pupinos-kernel-zero`.
 4. Weekly kernel and M5 driver check.
 5. Releases on tag, `.img.xz`, Imager list JSON.
-6. pupinUI: Wi-Fi, Bluetooth, Sound and Updates pages; Wi-Fi idle-off; Ext 5V and Grove 5V
-   switches; reset; self-test; Terminal.
+6. ~~pupinUI: Wi-Fi, Bluetooth, Sound and Updates pages; Wi-Fi idle-off; Ext 5V and Grove 5V
+   switches; reset; self-test; Terminal.~~ Done. Open: "Erase everything"; the Cap check
+   (I2C address unknown, `/dev/i2c-1` root-only).
 
 **First boot on hardware:**
 
