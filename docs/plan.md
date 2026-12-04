@@ -289,6 +289,13 @@ is not staged again.
 Not covered: a kernel rebuilt under the same ABI name replaces the running kernel's modules
 in place, and `raspi-firmware` updates `bootcode.bin`/`start.elf` on the live partition.
 
+BT keyboard (BLE HID) lagged at BlueZ's default 30-50 ms connection interval; 7.5-15 ms with
+peripheral latency 30 (set in the image) was responsive with Wi-Fi power saving on.
+
+Boot: the panel driver probes at about 7.8 s, so nothing can be drawn earlier. Loading it from
+`modules-load.d` (with `i2c_bcm2835`, `spi_bcm2835`, `m5ioe1`) moved it only to 6.6 s and
+made it `fb1`. A boot progress screen needs the panel up from the initramfs or built in.
+
 ### Tools ruled out
 
 - pi-gen: builds Raspberry Pi OS by adding stages (the stock image is pi-gen stage 4);

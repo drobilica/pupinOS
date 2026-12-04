@@ -120,4 +120,7 @@ mmdebstrap:
       Signed-By: /usr/share/keyrings/pupinos-archive-keyring.pgp
       EOF
       chroot "$1" sh -c 'apt-get update && apt-get install -y --no-install-recommends pupinui'
+      # 7.5-15 ms for BT keyboards; the latency lets them sleep while no key is pressed.
+      sed -i 's/^#MinConnectionInterval=$/MinConnectionInterval=6/; s/^#MaxConnectionInterval=$/MaxConnectionInterval=12/; s/^#ConnectionLatency=$/ConnectionLatency=30/' "$1/etc/bluetooth/main.conf"
+      [ "$(grep -cE '^(MinConnectionInterval=6|MaxConnectionInterval=12|ConnectionLatency=30)$' "$1/etc/bluetooth/main.conf")" = 3 ] || { echo "bluetooth main.conf not set" >&2; exit 1; }
     - echo "$IGconf_device_hostname" > $1/etc/hostname
