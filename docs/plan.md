@@ -86,7 +86,7 @@ M5Stack's drivers are built from source
 commit) against the current Raspberry Pi kernel:
 
 - `pupinos-hw-zero-<kernel ABI>`: M5's modules, overlays, panel firmware, udev rules,
-  modules-load file. Version `<M5 commit date>-<revision>`.
+  a modprobe alias for the panel. Version `<M5 commit date>-<revision>`.
 - `pupinos-kernel-zero`: metapackage, `Depends: linux-image-<abi> (= exact version),
   pupinos-hw-zero-<abi>`. The kernel only moves together with matching drivers.
 
@@ -110,8 +110,8 @@ keyboard (hold timer, LEDs), the battery gauge (battery profile, extra sysfs), t
 - **Settings from Raspberry Pi Imager:** user, Wi-Fi, SSH key, hostname, locale, timezone,
   Wi-Fi country. Imager writes them to the boot partition in cloud-init's NoCloud format
   (`ds=nocloud` in `cmdline.txt`). pupinOS reads those files itself, without installing
-  cloud-init. *To verify:* exactly which files and keys the current Imager writes for a
-  custom image.
+  cloud-init. What Imager 1.8 and 2.0 actually write: Findings, "First boot on hardware".
+  Imager 2.0 or newer is needed; 1.8 loses the Wi-Fi settings.
 - Defaults when Imager settings are absent: `C.UTF-8`, UTC, no Wi-Fi country.
 
 ## Boot speed
@@ -179,7 +179,9 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
   through apt.
 - **Raspberry Pi Imager list:** CI updates an `os_list` JSON at
   `drobilica.com/pupinos/imager.json` on each release. Added as a custom repository in
-  Imager, it lists pupinOS with Imager settings support.
+  Imager, it lists pupinOS with Imager settings support. The entry needs
+  `"init_format": "cloudinit"` and `devices` tags, and the file an `imager.devices` list with a
+  CardputerZero entry; Imager 2.0 shows no device otherwise.
 - **Weekly job:** checks for a new Raspberry Pi kernel and new commits in M5's driver
   directories and rebuilds when either is newer. Published automatically (tryboot rolls
   back a bad kernel); an issue is opened if the build fails.
@@ -242,7 +244,30 @@ Our own layers, native x86 container. Output 688 MiB raw, 132 MiB `.zst`;
 `10-rpi-initramfs` fragment is blanked), the three M5 overlays are on the boot partition,
 no initramfs and no `initramfs-tools`, only `bcm2710-rpi-cm0.dtb`, 11 driver modules.
 287 packages, 380 MB root; 293 packages and 386 MB with `adbd` (303 packages and 419 MB before dropping netplan and Python).
-Not booted yet.
+First booted on hardware the same day, see below.
+
+### First boot on hardware (2026-12-04)
+
+CI build 47314456187 on a new 64 GB card (checked: all 58 GiB of free space written and read
+back intact; 70 MiB/s write, 89 MiB/s read). Kernel 2.9 s + userspace 7.8 s = 10.6 s to
+`graphical.target`; the first boot takes 19.3 s, of which `pupinos-firstboot` is 9.9 s. Root grew
+to 58 GB; 323 MB used, 345 MB RAM available. Wi-Fi, keyboard, battery gauge, M5 IO expander,
+audio codec, IR and backlight drivers load; no failed units.
+
+- **Panel:** M5's overlay names the panel `spi:st7789v_lcd`, which no module claims, so the
+  panel driver did not load and there was no `/dev/fb0`. `pupinos-hw-zero` now ships
+  `alias spi:st7789v_lcd panel-mipi-dbi-m` in `/usr/lib/modprobe.d/` (one file per kernel ABI,
+  so two installed driver packages do not clash); with it the panel comes up at 7.8 s.
+- **Raspberry Pi Imager 1.8.5** (Ubuntu's package) writes the cloud-init files for a custom
+  image, but `network-config` only under its 8.3 name `NETWORK-.CON` (seen as `network-.con`),
+  so Wi-Fi was not set up; user, SSH key, hostname and timezone were. **Imager 2.0.12** writes
+  all three files with full names, but only for an OS-list entry with
+  `"init_format": "cloudinit"`; a file picked with "Use custom" gets no settings at all. Its
+  device list also comes from the OS list (`imager.devices`), so `imager.json` needs a
+  CardputerZero entry and `devices` tags on the image.
+- Imager 2.0 writes `user:` (not `users:`), `sudo: null`, an `ethernets` block and
+  `regulatory-domain`; `pupinos-setup` handles all of them (dry run on the card's files).
+- `hostname` (the command) is not installed; `hostnamectl` is.
 
 rpi-image-gen has no CM0 device; the Zero 2 W is the closest (same BCM2710A1 chip family,
 MBR boot, same Broadcom Wi-Fi/Bluetooth driver). Its A/B stack (`image-rota`,
