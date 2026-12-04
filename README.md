@@ -5,7 +5,7 @@ doesn't use, and a home screen that's up in seconds.
 
 The first edition, **zero**, is for the M5Stack CardputerZero (Raspberry Pi CM0).
 
-> **Status:** design done, build starting. There is no image to download yet.
+> **Status:** the image builds; it has not booted on hardware yet. There is no release to download yet.
 
 ## Why
 
@@ -45,6 +45,38 @@ flowchart LR
   only if the screen and keyboard come up.
 - **Built in the open.** CI on GitHub's arm64 runners builds the packages and images.
 
+## Build
+
+Needs podman (or docker) and, on a non-arm64 PC, qemu-user-static with binfmt.
+The Rust part needs `rustup target add aarch64-unknown-linux-musl`.
+
+```
+packages/setup/build.sh      # first-boot tool       -> out/debs/
+packages/hw-zero/build.sh    # drivers + kernel pin  -> out/debs/
+./build.sh zero              # image                 -> out/pupinOS-zero-<date>.img.zst
+```
+
+The image build runs [rpi-image-gen](https://github.com/raspberrypi/rpi-image-gen) at the
+commit in `rpi-image-gen.ref`, inside a Debian trixie container. CI does the same on
+GitHub's arm64 runners.
+
+| Path | What |
+|---|---|
+| `ig/layer/pupinos-trixie-slim.yaml` | minimal Debian trixie base |
+| `ig/device/cardputerzero/` | edition zero: packages, firmware trims, `config.txt`, presets, first boot |
+| `ig/image/pupinos-mbr/` | disk layout: MBR, FAT boot + ext4 root, by PARTUUID |
+| `packages/hw-zero/` | M5Stack drivers built from source for the current kernel |
+| `setup/` | `pupinos-setup`: applies Raspberry Pi Imager settings at first boot |
+
+## First boot
+
+Flash with Raspberry Pi Imager and fill in its settings screen (user, password or SSH
+key, Wi-Fi, hostname, timezone). On first boot pupinOS grows the root filesystem, makes
+SSH host keys and applies those settings, then deletes them from the boot partition.
+SSH is only switched on when Imager provided a password or key.
+
+Without Imager settings the device boots as user `pupin` with SSH off.
+
 ## What's in the image
 
 Kernel and firmware, NetworkManager, Bluetooth, PipeWire audio (including Bluetooth
@@ -53,9 +85,9 @@ list, with the reason for each package, is in [docs/plan.md](docs/plan.md).
 
 ## Roadmap
 
-- [ ] `cardputerzero` layer for rpi-image-gen
-- [ ] driver package built from M5Stack's source
-- [ ] first boot: grow the root partition, apply Imager's settings
+- [x] `cardputerzero` layer for rpi-image-gen
+- [x] driver package built from M5Stack's source
+- [x] first boot: grow the root partition, apply Imager's settings
 - [ ] first image boots on hardware
 - [ ] CI: packages, images, signed apt repo
 - [ ] weekly check for new kernels and driver changes

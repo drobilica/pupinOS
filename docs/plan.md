@@ -37,6 +37,7 @@ the device.
 | `console-setup`, `keyboard-configuration`, `kbd`, `xkb-data` | 20 | the device keymap is plain US, which is also the kernel default |
 | `raspi-config`, `whiptail`, `parted` and their libraries | 4 | the Settings app replaces them |
 | `iwd` | 3 | NetworkManager handles Wi-Fi |
+| `netplan.io`, Python 3 (pulled by Raspberry Pi's NetworkManager build) | 45 | Debian's NetworkManager 1.52.1 is the same upstream version without the netplan patches; it is pinned in `/etc/apt/preferences.d`. Raspberry Pi's no-random-MAC-while-scanning setting is kept as a config file. |
 | `wget`, `net-tools`, `raspinfo`, `i2c-tools` | 5 | not used on the device |
 | man pages and docs | 14 | license files (`copyright`) stay |
 
@@ -165,6 +166,15 @@ build 667 s. Output 1.67 GiB raw, 213 MiB `.zst`; MBR 104 MB FAT + 1.6 GB ext4;
 243 packages, about 540 MB used; kernel unpinned, with initramfs; SBOM produced. Nothing
 grows the root partition. Its minimal base uses iwd; `network-manager` and
 `network-manager-iwd` layers also exist.
+
+### First pupinOS zero build (2026-12-04)
+
+Our own layers, native x86 container. Output 688 MiB raw, 132 MiB `.zst`;
+`config.txt` is assembled from the `50-cardputerzero` fragment (the upstream
+`10-rpi-initramfs` fragment is blanked), the three M5 overlays are on the boot partition,
+no initramfs and no `initramfs-tools`, only `bcm2710-rpi-cm0.dtb`, 11 driver modules.
+287 packages, 380 MB root (303 packages and 419 MB before dropping netplan and Python).
+Not booted yet.
 
 rpi-image-gen has no CM0 device; the Zero 2 W is the closest (same BCM2710A1 chip family,
 MBR boot, same Broadcom Wi-Fi/Bluetooth driver). Its A/B stack (`image-rota`,

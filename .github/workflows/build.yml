@@ -1,0 +1,46 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd setup && cargo test --locked
+      - run: cd setup && cargo clippy --all-targets --locked -- -D warnings
+
+  image:
+    needs: test
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-unknown-linux-musl
+      - name: pupinos-setup package
+        run: packages/setup/build.sh
+      - name: driver and kernel packages
+        run: packages/hw-zero/build.sh
+      - name: image
+        run: ./build.sh zero
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pupinOS-zero
+          path: |
+            out/*.img.zst
+            out/*.sha256
+            out/debs/*.deb
+          retention-days: 14
+      - name: release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes out/*.img.zst out/*.sha256 out/debs/*.deb
