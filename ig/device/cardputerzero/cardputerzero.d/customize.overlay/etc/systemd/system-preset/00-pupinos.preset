@@ -7,7 +7,7 @@ enable avahi-daemon.service
 enable avahi-daemon.socket
 disable ssh.service
 disable ssh.socket
-disable bluetooth.service
+enable bluetooth.service
 disable wpa_supplicant.service
 disable getty@.service
 disable NetworkManager-wait-online.service
