@@ -85,7 +85,7 @@ cat > "$root/DEBIAN/postinst" <<SH
 #!/bin/sh
 set -e
 depmod -a $kabi
-if [ -d /boot/firmware/overlays ]; then
+if [ -d /boot/firmware/overlays ] && ischroot; then
   cp /usr/lib/modules/$kabi/dtb/overlays/cardputerzero-v5-overlay.dtbo /usr/lib/modules/$kabi/dtb/overlays/bq27220_v5.dtbo /usr/lib/modules/$kabi/dtb/overlays/spi0-spidev2-gpio22-overlay.dtbo /boot/firmware/overlays/
   sync /boot/firmware/overlays
 fi
