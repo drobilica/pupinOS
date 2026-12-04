@@ -318,7 +318,7 @@ Wi-Fi idle-off).
 2. Apt repo `drobilica/apt`, signing key, CI publishing from pupinOS and pupinUI.
 3. Kernel updates through tryboot in `pupinos-kernel-zero`.
 4. Weekly kernel and M5 driver check.
-5. Releases on tag, `.img.xz`, Imager list JSON.
+5. Releases on tag, `.img.zst`, Imager list JSON.
 6. ~~pupinUI: Wi-Fi, Bluetooth, Sound and Updates pages; Wi-Fi idle-off; Ext 5V and Grove 5V
    switches; reset; self-test; Terminal.~~ Done. Open: "Erase everything"; the Cap check
    (I2C address unknown, `/dev/i2c-1` root-only).
