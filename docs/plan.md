@@ -70,14 +70,9 @@ the device.
 | `sudo`, `nano`, `less`, `zstd`, `e2fsprogs`, `rsync`, `procps`, `iproute2`, `iputils-ping` | small and practical; `rsync` is required by `raspi-firmware` |
 | `systemd-zram-generator` | compressed swap in RAM |
 
-Expected root size: about 270-300 MB before the network/Bluetooth/audio stack, about
-350-380 MB with it. Estimates until the real build.
-
-### Needs a boot test
-
-- **initramfs** (*default: remove if the device boots without it*): `initramfs-tools`,
-  `klibc-utils`, `cpio` and the 18 MB `initramfs8`. The SD card and ext4 drivers are built
-  into the Raspberry Pi kernel.
+Root size: 386 MB in the build, 323 MB used on the device. No initramfs: `initramfs-tools`,
+`klibc-utils`, `cpio` and the 18 MB `initramfs8` are gone; the SD card and ext4 drivers are
+built into the Raspberry Pi kernel, and the device boots without it.
 
 ## Hardware support
 
@@ -90,7 +85,8 @@ commit) against the current Raspberry Pi kernel:
 - `pupinos-kernel-zero`: metapackage, `Depends: linux-image-<abi> (= exact version),
   pupinos-hw-zero-<abi>`. The kernel only moves together with matching drivers.
 
-We follow Raspberry Pi's current kernel; no kernel archive is kept. If a new kernel breaks
+Image builds use the M5 commit in `packages/hw-zero/m5.ref`; the weekly job builds M5's
+newest. We follow Raspberry Pi's current kernel; no kernel archive is kept. If a new kernel breaks
 M5's drivers, the metapackage holds devices on the last working one, which stays on
 Raspberry Pi's server for a long time. Published images contain their kernel.
 
@@ -111,7 +107,10 @@ keyboard (hold timer, LEDs), the battery gauge (battery profile, extra sysfs), t
   Wi-Fi country. Imager writes them to the boot partition in cloud-init's NoCloud format
   (`ds=nocloud` in `cmdline.txt`). pupinOS reads those files itself, without installing
   cloud-init. What Imager 1.8 and 2.0 actually write: Findings, "First boot on hardware".
-  Imager 2.0 or newer is needed; 1.8 loses the Wi-Fi settings.
+  The newest Imager (2.1) is the target; 1.8 loses the Wi-Fi settings.
+- **Own settings files:** `rpi-imager --cli --cloudinit-userdata … --cloudinit-networkconfig …`
+  writes them without the settings screen. Copying `user-data` and `network-config` onto the
+  boot partition of a plain flash works the same.
 - Defaults when Imager settings are absent: `C.UTF-8`, UTC, no Wi-Fi country.
 
 ## Boot speed
@@ -125,7 +124,7 @@ Design:
 
 1. **The home screen is a system service started early**, needing only the screen and
    keyboard, not the network or a user session. Wi-Fi joins in the background.
-2. No initramfs (if the boot test passes).
+2. No initramfs.
 3. Boot partition fsck off (`/etc/fstab` pass 0). Root is still checked.
 4. Only the services we use; `e2scrub_reap`, `keyboard-setup` and similar disabled.
 5. PipeWire socket-activated: it starts when something first plays sound.
@@ -137,7 +136,8 @@ keeps each step only if the screen, sound and a few M5 Hub apps (including SDL2 
 work. CMA is a block of RAM held for GPU and display buffers; while unused it is lent to
 other memory, so shrinking it frees less than its size.
 
-Target: home screen about 6-8 s after the kernel starts.
+Target: home screen about 6-8 s after the kernel starts. First boot on hardware: panel at
+7.8 s, `graphical.target` at 10.6 s (Findings).
 
 ## Power
 
@@ -177,14 +177,16 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
 - **Releases:** pushing a tag (`zero-YYYY.MM.N`) builds the image and publishes
   `pupinOS-zero-YYYY.MM.N.img.zst` on GitHub Releases. Between releases, devices update
   through apt.
-- **Raspberry Pi Imager list:** CI updates an `os_list` JSON at
-  `drobilica.com/pupinos/imager.json` on each release. Added as a custom repository in
-  Imager, it lists pupinOS with Imager settings support. The entry needs
+- **Raspberry Pi Imager list:** each release carries `imager.json` (`scripts/imager-json.sh`);
+  the apt repo serves the newest at `drobilica.com/apt/imager.json`. Opened with
+  `rpi-imager --repo <url>`, it lists pupinOS with settings support. The entry needs
   `"init_format": "cloudinit"` and `devices` tags, and the file an `imager.devices` list with a
-  CardputerZero entry; Imager 2.0 shows no device otherwise.
-- **Weekly job:** checks for a new Raspberry Pi kernel and new commits in M5's driver
-  directories and rebuilds when either is newer. Published automatically (tryboot rolls
-  back a bad kernel); an issue is opened if the build fails.
+  CardputerZero entry; Imager 2.x shows no device otherwise.
+- **Weekly job** (`packages.yml`): `scripts/check-updates.sh` compares Raspberry Pi's newest
+  kernel and M5's newest driver commit with what drobilica.com/apt has, and when either is
+  new builds the driver and kernel packages into the `packages` release, which the apt repo
+  picks up. Published automatically; an issue is opened if the build fails. tryboot rolls back
+  a bad kernel, but a driver-only update for the running kernel replaces its modules in place.
 
 ## Home screen v1
 
@@ -308,31 +310,23 @@ made it `fb1`. A boot progress screen needs the panel up from the initramfs or b
 
 Done: the `cardputerzero` layer, M5 drivers built from source and packaged, first-boot
 setup (grow root, host keys, Imager settings), CI image build, USB debugging, pupinUI and
-the apt source in the image, kernel updates through tryboot (`kernel-trial`), `updates`,
-pupinUI 0.4.0 (Wi-Fi, Bluetooth, Sound, Updates, Ext/Grove 5V, Reset, self-test, Terminal, lock,
-Wi-Fi idle-off).
+the apt source in the image (system service, crash fallback), the signed apt repo, kernel
+updates through tryboot (`kernel-trial`), `updates`, releases with an Imager list, the weekly
+kernel and driver build, pupinUI 0.4.0 (Wi-Fi, Bluetooth, Sound, Updates, Ext/Grove 5V, Reset,
+self-test, Terminal, lock, Wi-Fi idle-off).
 
-**Before the first flash** (no hardware needed):
-
-1. pupinUI in the image: `pupinui` package, system service, crash fallback.
-2. Apt repo `drobilica/apt`, signing key, CI publishing from pupinOS and pupinUI.
-3. Kernel updates through tryboot in `pupinos-kernel-zero`.
-4. Weekly kernel and M5 driver check.
-5. Releases on tag, `.img.zst`, Imager list JSON.
-6. ~~pupinUI: Wi-Fi, Bluetooth, Sound and Updates pages; Wi-Fi idle-off; Ext 5V and Grove 5V
-   switches; reset; self-test; Terminal.~~ Done. Open: "Erase everything"; the Cap check
-   (I2C address unknown, `/dev/i2c-1` root-only).
+Open in pupinUI: "Erase everything"; the Cap check (I2C address unknown, `/dev/i2c-1`
+root-only).
 
 **Next: clean reflash** (parked 2026-12-04, to be done on another computer)
 
-1. Image: the `pupinOS-zero` artifact of CI run 47389202488 (main `64b0edb`; artifacts are
-   kept 14 days, so until about 2026-12-18), else a new `gh workflow run build.yml --ref main`.
-   Check the `.sha256`.
-2. Flash with the newest Raspberry Pi Imager (2.0 or later), pupinOS picked from the list
-   added as a custom repository (`https://drobilica.com/pupinos/imager.json`); only then
-   does it apply the user, Wi-Fi and SSH key. The list gets an entry when a release tag
-   (`zero-YYYY.MM.N`) is pushed; on 2026-12-04 there was none, so tag one first. A plain
-   flash ("Use custom", or `zstd -dc … | dd`) applies no settings: item 7's "plain flash".
+1. Image: push a tag `zero-2026.12.1`; its release has the `.img.zst`, `.sha256` and
+   `imager.json`, served at `drobilica.com/apt/imager.json` within the hour.
+2. Flash with Raspberry Pi Imager 2.1 or newer: `rpi-imager --repo
+   https://drobilica.com/apt/imager.json` and fill in the settings, or `--cli` with own
+   `user-data` and `network-config`. Check `user-data` and `network-config` are on the boot
+   partition before the first boot. "Use custom" or `zstd -dc … | dd` apply no settings:
+   item 7's "plain flash".
 3. On the device: Wi-Fi, then Settings → Updates to the newest pupinUI (0.4.1 in apt on
    2026-12-04; the image has 0.4.0). This also tests updates on a fresh install.
 4. Re-pair the BT keyboard; check it stays connected while idle.

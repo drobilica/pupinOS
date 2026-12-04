@@ -5,7 +5,8 @@ doesn't use, and a home screen that's up in seconds.
 
 The first edition, **zero**, is for the M5Stack CardputerZero (Raspberry Pi CM0).
 
-> **Status:** the image builds; it has not booted on hardware yet. There is no release to download yet.
+> **Status:** first booted on hardware on 2026-12-04. Releases come from `zero-*` tags; the first
+> is not out yet.
 
 ## Why
 
@@ -13,14 +14,12 @@ The stock CardputerZero image is a full Raspberry Pi OS desktop with about 15 ap
 On a battery device with 512 MB of RAM, most of that only costs power, memory and boot time.
 pupinOS starts from an empty Debian and adds only what the device needs.
 
-| | Stock image | pupinOS (target) |
+| | Stock image | pupinOS (measured) |
 |---|---|---|
 | Base | Raspberry Pi OS desktop | Debian trixie, minimal |
-| Root filesystem | several GB | about 350 MB |
-| Home screen after kernel start | about 23 s | about 6-8 s |
+| Root filesystem | several GB | about 330 MB |
+| Home screen after kernel start | about 23 s | about 8-11 s |
 | Updates | apt | apt, with safe kernel updates |
-
-The pupinOS numbers are targets until the first image boots.
 
 ## How it fits together
 
@@ -40,10 +39,11 @@ flowchart LR
 - **Drivers built from source.** M5Stack's CardputerZero drivers are compiled for the current
   Raspberry Pi kernel and shipped as a package; a metapackage keeps kernel and drivers in step.
 - **Set up with Raspberry Pi Imager.** Wi-Fi, user, SSH key, locale and timezone come from
-  Imager's settings screen. The image itself holds nothing personal.
+  Imager's settings. The image itself holds nothing personal.
 - **Safe kernel updates.** A new kernel boots once with the firmware's `tryboot`; it is kept
   only if the screen and keyboard come up.
-- **Built in the open.** CI on GitHub's arm64 runners builds the packages and images.
+- **Built in the open.** CI on GitHub's arm64 runners builds the packages and images, and
+  rebuilds the drivers weekly for new kernels.
 
 ## Build
 
@@ -67,13 +67,38 @@ GitHub's arm64 runners.
 | `ig/image/pupinos-mbr/` | disk layout: MBR, FAT boot + ext4 root, by PARTUUID |
 | `packages/hw-zero/` | M5Stack drivers built from source for the current kernel |
 | `setup/` | `pupinos-setup`: applies Raspberry Pi Imager settings at first boot |
+| `scripts/` | container build, Imager list, weekly kernel and driver check |
 
-## First boot
+## Releases and updates
 
-Flash with Raspberry Pi Imager and fill in its settings screen (user, password or SSH
-key, Wi-Fi, hostname, timezone). On first boot pupinOS grows the root filesystem, makes
-SSH host keys and applies those settings, then deletes them from the boot partition.
-SSH is only switched on when Imager provided a password or key.
+- **Images:** a tag `zero-YYYY.MM.N` publishes `pupinOS-zero-YYYY.MM.N.img.zst` and
+  `imager.json` on the [releases page](https://github.com/drobilica/pupinOS/releases).
+- **Packages:** [drobilica.com/apt](https://github.com/drobilica/apt), signed, set up in the
+  image. Settings → Updates installs them.
+- **Kernel and drivers:** a weekly job builds the driver package for each new Raspberry Pi
+  kernel and each change in M5Stack's drivers and publishes it.
+
+## Flashing and first boot
+
+Use Raspberry Pi Imager 2.1 or newer with the pupinOS list:
+
+```
+rpi-imager --repo https://drobilica.com/apt/imager.json
+```
+
+Pick the CardputerZero and pupinOS, then fill in the settings (user, password or SSH key,
+Wi-Fi, hostname, timezone). Older Imager versions lose some of them. With your own cloud-init
+files, the command line skips the settings screen:
+
+```
+rpi-imager --cli --cloudinit-userdata user-data --cloudinit-networkconfig network-config \
+  pupinOS-zero-<version>.img.zst /dev/sdX
+```
+
+On first boot pupinOS grows the root filesystem, makes SSH host keys and applies those
+settings, then deletes them from the boot partition. SSH is only switched on when a password
+or key was given. Without settings the device boots as user `pupin` with SSH off, straight to
+the home screen; Wi-Fi is set in Settings.
 
 ## USB debugging (ADB)
 
@@ -82,8 +107,6 @@ the USB hub and its ports off) and connect the top-right USB-C port to a compute
 first time a computer connects, the device asks whether to allow it; approved computers
 can be removed again in Settings. `adb shell`, `adb push` and `adb pull` then work over
 the cable.
-
-Without Imager settings the device boots as user `pupin` with SSH off.
 
 ## What's in the image
 
@@ -96,9 +119,14 @@ list, with the reason for each package, is in [docs/plan.md](docs/plan.md).
 - [x] `cardputerzero` layer for rpi-image-gen
 - [x] driver package built from M5Stack's source
 - [x] first boot: grow the root partition, apply Imager's settings
-- [ ] first image boots on hardware
-- [ ] CI: packages, images, signed apt repo
-- [ ] weekly check for new kernels and driver changes
+- [x] first image boots on hardware
+- [x] CI: packages, images, signed apt repo, releases with an Imager list
+- [x] weekly check for new kernels and driver changes
+- [x] kernel updates through a one-boot trial
+- [ ] first release, clean reflash and the full hardware test
+- [ ] app installer (pupinOS apps and M5's CardputerZero Hub)
+
+Details and test results: [docs/plan.md](docs/plan.md).
 
 ## License
 
