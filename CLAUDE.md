@@ -6,8 +6,8 @@ Design and roadmap: [docs/plan.md](docs/plan.md); keep its Roadmap and Findings 
 ## Checks
 
 ```sh
-(cd setup && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings)
-packages/setup/build.sh && packages/hw-zero/build.sh && ./build.sh zero   # image, slow
+for d in setup megalinkd pupin-system; do (cd $d && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings); done
+for p in setup hw-zero megalink system; do packages/$p/build.sh; done && ./build.sh zero   # image, slow
 ```
 
 CI (`.github/workflows/build.yml`) builds the same; a change to the image is checked by a green

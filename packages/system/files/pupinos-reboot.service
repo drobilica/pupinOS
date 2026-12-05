@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot, into a newly installed kernel for one trial boot when there is one
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ -x /usr/lib/pupinos/kernel-trial ]; then exec /usr/lib/pupinos/kernel-trial reboot; fi; exec systemctl --no-block reboot'

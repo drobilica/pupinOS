@@ -1,0 +1,11 @@
+[Unit]
+Description=pupinOS power engine: battery, power off, reboot
+
+[Socket]
+ListenStream=/run/pupin/engine/power.sock
+SocketMode=0666
+FileDescriptorName=power
+Service=pupin-system.service
+
+[Install]
+WantedBy=sockets.target

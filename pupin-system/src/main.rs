@@ -1,6 +1,9 @@
 //! pupin-system: the host process for pupinOS's system engines. systemd starts it when one of
 //! the engines' sockets is used; it exits a minute after the last client leaves.
 
+mod power;
+mod uevents;
+
 use pupin_engine::{Engine, Host};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
@@ -30,7 +33,7 @@ fn options() -> Options {
 }
 
 fn engines(o: &Options) -> Vec<Box<dyn Engine>> {
-    let mut v: Vec<Box<dyn Engine>> = Vec::new();
+    let mut v: Vec<Box<dyn Engine>> = vec![Box::new(power::PowerEngine::default())];
     if o.test_engine {
         v.push(Box::new(pupin_engine::test_engine::TestEngine::default()));
     }
@@ -55,9 +58,6 @@ fn main() {
     let mut from_systemd = pupin_engine::systemd::listen_fds();
     let socket_activated = !from_systemd.is_empty();
     let engines = engines(&o);
-    if engines.is_empty() {
-        fail("no engines to serve");
-    }
     let mut host = Host::new();
     if socket_activated {
         host.exit_when_idle(IDLE_EXIT);

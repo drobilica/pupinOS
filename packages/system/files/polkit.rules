@@ -1,0 +1,14 @@
+// The power engine may power off and reboot, the latter through pupinos-reboot.service.
+polkit.addRule(function(action, subject) {
+    if (subject.user != "pupin-system") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (/^org\.freedesktop\.login1\.power-off/.test(action.id)) {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "pupinos-reboot.service" && action.lookup("verb") == "start") {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

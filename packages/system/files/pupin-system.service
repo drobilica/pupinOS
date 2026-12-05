@@ -1,0 +1,23 @@
+[Unit]
+Description=pupinOS system engines
+Requires=pupin-power.socket
+After=pupin-power.socket
+
+[Service]
+ExecStart=/usr/lib/pupinos/pupin-system
+Sockets=pupin-power.socket
+User=pupin-system
+Group=pupin-system
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
