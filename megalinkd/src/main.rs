@@ -2,6 +2,7 @@
 //! connected, and the process exits a minute after the last one leaves (socket activation
 //! starts it again).
 
+mod engine_links;
 mod hw;
 
 use hw::{Keyboard, Screen};
@@ -126,6 +127,10 @@ fn peer_uid(s: &UnixStream) -> Option<u32> {
     (r == 0).then_some(cred.uid)
 }
 
+fn welcome() -> Body {
+    Body::Welcome(Welcome { version: VERSION, caps: CAP_MIRROR | CAP_KEYS | CAP_TEXT | CAP_APPS | CAP_ENGINES, width: WIDTH as u32, height: HEIGHT as u32, device: hostname() })
+}
+
 fn hostname() -> String {
     std::fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()).unwrap_or_default()
 }
@@ -136,6 +141,7 @@ struct Daemon {
     clients: Vec<Client>,
     next_token: u64,
     shell: Option<Shell>,
+    engine_links: engine_links::EngineLinks,
     screen: Screen,
     keyboard: Keyboard,
     controller: Option<(u64, Instant)>,
@@ -209,7 +215,7 @@ impl Daemon {
             match body {
                 Body::Hello(h) if h.version >= 1 => {
                     c.hello = true;
-                    c.send(id, Body::Welcome(Welcome { version: VERSION, caps: CAP_MIRROR | CAP_KEYS | CAP_TEXT | CAP_APPS, width: WIDTH as u32, height: HEIGHT as u32, device: hostname() }));
+                    c.send(id, welcome());
                 }
                 _ => {
                     c.send(id, failure(FailureCode::BadRequest, "hello first"));
@@ -218,7 +224,7 @@ impl Daemon {
             }
             return;
         }
-        let controls = matches!(body, Body::Key(_) | Body::AppStart(_) | Body::AppStop(_) | Body::Mirror(Mirror { on: true }));
+        let controls = matches!(body, Body::Key(_) | Body::AppStart(_) | Body::AppStop(_) | Body::Mirror(Mirror { on: true }) | Body::EngineCall(EngineCall { control: true, .. }));
         if controls && !self.take_control(token, now) {
             if let Some(c) = self.client(token) {
                 c.send(id, failure(FailureCode::Busy, "another client has control"));
@@ -228,7 +234,7 @@ impl Daemon {
         match body {
             Body::Hello(_) => {
                 if let Some(c) = self.client(token) {
-                    c.send(id, Body::Welcome(Welcome { version: VERSION, caps: CAP_MIRROR | CAP_KEYS | CAP_TEXT | CAP_APPS, width: WIDTH as u32, height: HEIGHT as u32, device: hostname() }));
+                    c.send(id, welcome());
                 }
             }
             Body::Key(k) => {
@@ -273,6 +279,20 @@ impl Daemon {
             }
             Body::Mirror(m) => self.forward(token, id, Body::Mirror(m.clone()), Some(m.on)),
             b @ (Body::TextPull(_) | Body::StatePull(_) | Body::AppsPull(_) | Body::AppStart(_) | Body::AppStop(_) | Body::Wake(_)) => self.forward(token, id, b, None),
+            Body::EnginesPull(_) => {
+                let names = self.engine_links.names();
+                if let Some(c) = self.client(token) {
+                    c.send(id, Body::Engines(Engines { names }));
+                }
+            }
+            Body::EngineCall(call) => {
+                let answers = self.engine_links.call(token, id, call);
+                self.deliver(answers);
+            }
+            Body::EngineWatch(w) => {
+                let answers = self.engine_links.watch(token, id, &w.engine);
+                self.deliver(answers);
+            }
             _ => {
                 if let Some(c) = self.client(token) {
                     c.send(id, failure(FailureCode::Unsupported, "not supported"));
@@ -467,7 +487,16 @@ impl Daemon {
         t.into_iter().min().map(|at| at.saturating_duration_since(now))
     }
 
+    fn deliver(&mut self, deliveries: Vec<engine_links::Delivery>) {
+        for d in deliveries {
+            if let Some(c) = self.client(d.token) {
+                c.send(d.id, d.body);
+            }
+        }
+    }
+
     fn drop_client(&mut self, c: Client) {
+        self.engine_links.forget(c.token);
         self.release(&c.held, &[]);
         if self.controller.is_some_and(|(t, _)| t == c.token) {
             self.controller = None;
@@ -495,6 +524,8 @@ impl Daemon {
             let shell_at = fds.len();
             fds.push(libc::pollfd { fd: self.shell.as_ref().map_or(-1, |s| s.stream.as_raw_fd()), events: libc::POLLIN, revents: 0 });
             fds.push(libc::pollfd { fd: self.screen.inotify_fd().unwrap_or(-1), events: libc::POLLIN, revents: 0 });
+            let engines_at = fds.len();
+            fds.extend(self.engine_links.fds().into_iter().map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }));
             let ms = self.timeout(now).map_or(-1, |d| d.as_millis().min(i32::MAX as u128) as i32 + 1);
             // SAFETY: fds is a live slice of pollfd of the length we pass.
             let r = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms) };
@@ -502,6 +533,10 @@ impl Daemon {
                 return Err(io::Error::last_os_error());
             }
             let now = Instant::now();
+            if fds[engines_at..].iter().any(|f| f.revents != 0) {
+                let answers = self.engine_links.receive();
+                self.deliver(answers);
+            }
             if fds[shell_at + 1].revents != 0 && self.screen.drain() {
                 self.dirty = true;
                 self.last_change = now;
@@ -692,6 +727,7 @@ fn main() {
         clients: Vec::new(),
         next_token: 0,
         shell: None,
+        engine_links: engine_links::EngineLinks::default(),
         screen,
         keyboard,
         controller: None,

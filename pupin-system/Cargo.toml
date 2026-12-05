@@ -1,0 +1,16 @@
+[package]
+name = "pupin-system"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "pupinOS system engines (power, display, Wi-Fi, Bluetooth, sound) in one socket-activated process"
+repository = "https://github.com/drobilica/pupinOS"
+
+[dependencies]
+pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.4.0", features = ["test-engine"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
