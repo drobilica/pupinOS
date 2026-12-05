@@ -1,8 +1,10 @@
 //! pupin-system: the host process for pupinOS's system engines. systemd starts it when one of
 //! the engines' sockets is used; it exits a minute after the last client leaves.
 
+mod bluetooth;
 mod display;
 mod jobs;
+mod wake;
 mod power;
 mod rtnetlink;
 mod screen;
@@ -44,6 +46,7 @@ fn engines(o: &Options) -> Vec<Box<dyn Engine>> {
         Box::new(display::DisplayEngine::system(screen.clone())),
         Box::new(power::PowerEngine::default()),
         Box::new(wifi::WifiEngine::system(screen)),
+        Box::new(bluetooth::BluetoothEngine::system()),
     ];
     if o.test_engine {
         v.push(Box::new(pupin_engine::test_engine::TestEngine::default()));

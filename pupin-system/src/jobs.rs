@@ -1,28 +1,23 @@
 //! One worker thread for an engine's slow work (a Wi-Fi connect takes up to 40 s), so the
-//! host's loop never waits on it. Results wake the loop through an eventfd.
+//! host's loop never waits on it.
 
+use crate::wake::Wake;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, RawFd};
 use std::sync::mpsc;
 
 pub struct Jobs<T, R> {
     tasks: mpsc::Sender<T>,
     results: mpsc::Receiver<R>,
-    wake: OwnedFd,
+    wake: Wake,
     queued: usize,
 }
 
 impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
     /// Runs `work` on each task in turn, in order.
     pub fn start(mut work: impl FnMut(T) -> R + Send + 'static) -> io::Result<Jobs<T, R>> {
-        // SAFETY: a new eventfd, owned by the OwnedFd below.
-        let fd = unsafe { libc::eventfd(0, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: fd was just created and nothing else owns it.
-        let wake = unsafe { OwnedFd::from_raw_fd(fd) };
-        let ring = wake.try_clone()?;
+        let wake = Wake::new()?;
+        let ring = wake.ringer()?;
         let (tasks, todo) = mpsc::channel::<T>();
         let (done, results) = mpsc::channel::<R>();
         std::thread::spawn(move || {
@@ -30,9 +25,7 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
                 if done.send(work(task)).is_err() {
                     return;
                 }
-                let one = 1u64.to_ne_bytes();
-                // SAFETY: an 8-byte write to our eventfd.
-                unsafe { libc::write(ring.as_raw_fd(), one.as_ptr().cast(), 8) };
+                ring.ring();
             }
         });
         Ok(Jobs { tasks, results, wake, queued: 0 })
@@ -51,9 +44,7 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
 
     /// The results that came in since the last call.
     pub fn finished(&mut self) -> Vec<R> {
-        let mut buf = [0u8; 8];
-        // SAFETY: an 8-byte read from our non-blocking eventfd.
-        unsafe { libc::read(self.wake.as_raw_fd(), buf.as_mut_ptr().cast(), 8) };
+        self.wake.drain();
         let done: Vec<R> = self.results.try_iter().collect();
         self.queued -= done.len();
         done

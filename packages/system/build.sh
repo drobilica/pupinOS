@@ -16,6 +16,7 @@ install -Dm644 "$f/pupin-system.service" "$root/usr/lib/systemd/system/pupin-sys
 install -Dm644 "$f/pupin-power.socket" "$root/usr/lib/systemd/system/pupin-power.socket"
 install -Dm644 "$f/pupin-display.socket" "$root/usr/lib/systemd/system/pupin-display.socket"
 install -Dm644 "$f/pupin-wifi.socket" "$root/usr/lib/systemd/system/pupin-wifi.socket"
+install -Dm644 "$f/pupin-bluetooth.socket" "$root/usr/lib/systemd/system/pupin-bluetooth.socket"
 install -Dm644 "$f/pupinos-reboot.service" "$root/usr/lib/systemd/system/pupinos-reboot.service"
 install -Dm644 "$f/sysusers.conf" "$root/usr/lib/sysusers.d/pupin-system.conf"
 install -Dm644 "$f/polkit.rules" "$root/usr/share/polkit-1/rules.d/50-pupinos-system.rules"
@@ -26,15 +27,16 @@ Package: pupinos-system
 Version: $ver
 Architecture: arm64
 Maintainer: drobilica <drobilica@users.noreply.github.com>
-Depends: systemd, polkitd, network-manager
+Depends: systemd, polkitd, network-manager, bluez
 Section: admin
 Priority: optional
 Homepage: https://github.com/drobilica/pupinOS
 Description: pupinOS system engines
  The battery, power off and reboot, the display (brightness, screen-off
- time, system theme) and Wi-Fi (networks, connect, forget, idle-off) as
- engines on /run/pupin/engine, for the device UI, megaLink and scripts alike.
- Started on demand.
+ time, system theme), Wi-Fi (networks, connect, forget, idle-off) and
+ Bluetooth (devices, pairing, connect, forget) as engines on
+ /run/pupin/engine, for the device UI, megaLink and scripts alike. Started on
+ demand.
 CTL
 mkdir -p out/debs
 dpkg-deb --root-owner-group -b "$root" "out/debs/pupinos-system_${ver}_arm64.deb" >/dev/null

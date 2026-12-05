@@ -1,0 +1,11 @@
+[Unit]
+Description=pupinOS Bluetooth engine: devices, pairing, connect, forget
+
+[Socket]
+ListenStream=/run/pupin/engine/bluetooth.sock
+SocketMode=0666
+FileDescriptorName=bluetooth
+Service=pupin-system.service
+
+[Install]
+WantedBy=sockets.target
