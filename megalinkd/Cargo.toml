@@ -1,0 +1,18 @@
+[package]
+name = "megalinkd"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "megaLink device service for pupinOS: screen mirror, keys and app control for PC, phone and scripts"
+repository = "https://github.com/drobilica/pupinOS"
+
+[dependencies]
+megalink-proto = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.3.0" }
+pupin-ui = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.3.0", default-features = false }
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"

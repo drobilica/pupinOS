@@ -1,0 +1,22 @@
+[Unit]
+Description=megaLink
+Requires=megalinkd.socket
+After=megalinkd.socket
+Before=pupinui.service
+
+[Service]
+ExecStart=/usr/lib/pupinos/megalinkd
+ExecStopPost=-/bin/sh -c 'echo 0 > /sys/class/leds/ACT/brightness'
+User=megalink
+Group=megalink
+SupplementaryGroups=video
+NotifyAccess=main
+FileDescriptorStoreMax=1
+FileDescriptorStorePreserve=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

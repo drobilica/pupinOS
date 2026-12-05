@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+enable)
+    systemctl enable --now megalinkd.socket
+    systemctl enable megalinkd.service
+    systemctl start megalinkd.service
+    ;;
+disable)
+    systemctl disable --now megalinkd.socket megalinkd.service
+    systemctl clean --what=fdstore megalinkd.service 2>/dev/null || true
+    ;;
+status)
+    systemctl is-enabled --quiet megalinkd.socket && echo on || echo off
+    ;;
+*)
+    echo "usage: megalink enable|disable|status" >&2
+    exit 2
+    ;;
+esac

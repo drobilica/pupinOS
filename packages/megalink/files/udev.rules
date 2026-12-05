@@ -1,0 +1,2 @@
+KERNEL=="uinput", GROUP="megalink", MODE="0660"
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="ACT", RUN+="/bin/chgrp megalink $sys$devpath/brightness $sys$devpath/trigger", RUN+="/bin/chmod g+w $sys$devpath/brightness $sys$devpath/trigger"

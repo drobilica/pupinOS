@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    systemd-sysusers megalink.conf >/dev/null 2>&1 || systemd-sysusers
+    modprobe uinput 2>/dev/null || true
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+    udevadm trigger --action=add --subsystem-match=leds --sysname-match=ACT 2>/dev/null || true
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload || true
+    if [ -n "$2" ] && systemctl is-active --quiet megalinkd.service 2>/dev/null; then
+        systemctl restart megalinkd.service || true
+    fi
+fi
