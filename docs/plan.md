@@ -318,7 +318,8 @@ self-test, Terminal, lock, Wi-Fi idle-off), megaLink (`pupinos-megalink`), the e
 battery, alarms, power off and reboot without sudo; brightness, screen-off time, the system
 theme in `/var/lib/pupin-system/display.conf`, and the backlight, which only it writes; Wi-Fi
 through nmcli with polkit for its own user, and Wi-Fi idle-off; Bluetooth through BlueZ over
-D-Bus with its own pairing agent; pupinUI is their client).
+D-Bus with its own pairing agent; sound (volume, mute) in a second host, `pupin-system
+--session`, that runs as the device user next to its PipeWire; pupinUI is their client).
 
 Open in pupinUI: "Erase everything"; the Cap check (I2C address unknown, `/dev/i2c-1`
 root-only).

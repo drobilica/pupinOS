@@ -1,0 +1,11 @@
+[Unit]
+Description=pupinOS sound engine: volume and mute
+
+[Socket]
+ListenStream=/run/pupin/engine/sound.sock
+SocketMode=0666
+FileDescriptorName=sound
+Service=pupin-session.service
+
+[Install]
+WantedBy=sockets.target

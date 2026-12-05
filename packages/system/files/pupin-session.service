@@ -1,0 +1,22 @@
+[Unit]
+Description=pupinOS session engines (sound, as the device user)
+Requires=pupin-sound.socket
+After=pupin-sound.socket
+
+[Service]
+ExecStart=/usr/lib/pupinos/pupin-system --session
+Sockets=pupin-sound.socket
+User=1000
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native

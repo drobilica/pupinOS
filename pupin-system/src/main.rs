@@ -8,6 +8,7 @@ mod wake;
 mod power;
 mod rtnetlink;
 mod screen;
+mod sound;
 mod tool;
 mod uevents;
 mod wifi;
@@ -20,20 +21,23 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const IDLE_EXIT: Duration = Duration::from_secs(60);
-const USAGE: &str = "usage: pupin-system [--listen-dir DIR] [--test-engine]";
+const USAGE: &str = "usage: pupin-system [--session] [--listen-dir DIR] [--test-engine]";
 
 struct Options {
     listen_dir: Option<PathBuf>,
     test_engine: bool,
+    /// The session host: the engines that run as the device user (sound, through its PipeWire).
+    session: bool,
 }
 
 fn options() -> Options {
-    let mut o = Options { listen_dir: None, test_engine: false };
+    let mut o = Options { listen_dir: None, test_engine: false, session: false };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--listen-dir" => o.listen_dir = Some(args.next().map(PathBuf::from).unwrap_or_else(|| fail(USAGE))),
             "--test-engine" => o.test_engine = true,
+            "--session" => o.session = true,
             _ => fail(&format!("unknown argument {a}\n{USAGE}")),
         }
     }
@@ -41,6 +45,9 @@ fn options() -> Options {
 }
 
 fn engines(o: &Options) -> Vec<Box<dyn Engine>> {
+    if o.session {
+        return vec![Box::new(sound::SoundEngine::session())];
+    }
     let screen = screen::Screen::new(std::time::Instant::now());
     let mut v: Vec<Box<dyn Engine>> = vec![
         Box::new(display::DisplayEngine::system(screen.clone())),

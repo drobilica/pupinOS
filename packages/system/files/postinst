@@ -4,9 +4,9 @@ if [ "$1" = configure ]; then
     systemd-sysusers pupin-system.conf >/dev/null 2>&1 || systemd-sysusers
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
-        systemctl enable --now pupin-power.socket pupin-display.socket pupin-wifi.socket pupin-bluetooth.socket >/dev/null 2>&1 || true
-        systemctl try-restart pupin-system.service || true
+        systemctl enable --now pupin-power.socket pupin-display.socket pupin-wifi.socket pupin-bluetooth.socket pupin-sound.socket >/dev/null 2>&1 || true
+        systemctl try-restart pupin-system.service pupin-session.service || true
     else
-        systemctl enable pupin-power.socket pupin-display.socket pupin-wifi.socket pupin-bluetooth.socket >/dev/null 2>&1 || true
+        systemctl enable pupin-power.socket pupin-display.socket pupin-wifi.socket pupin-bluetooth.socket pupin-sound.socket >/dev/null 2>&1 || true
     fi
 fi
