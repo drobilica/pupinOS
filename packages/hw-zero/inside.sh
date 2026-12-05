@@ -3,7 +3,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 src=$PWD
 m5ref=${M5_REF:-$(cat packages/hw-zero/m5.ref)}
-rev=${PUPINOS_HW_REV:-3}
+rev=${PUPINOS_HW_REV:-4}
 
 install -m 644 keys/raspberrypi-archive-keyring.pgp /usr/share/keyrings/raspberrypi-archive-keyring.pgp
 cat > /etc/apt/sources.list.d/raspi.sources <<SRC
@@ -43,20 +43,30 @@ rm -f "$src"/out/debs/pupinos-hw-zero-*.deb "$src"/out/debs/pupinos-kernel-zero_
 ver=$m5date-$rev
 root=$work/pkg
 install -d "$root/DEBIAN" "$root/usr/lib/modules/$kabi/updates/pupinos" "$root/usr/lib/modules/$kabi/dtb/overlays" \
-  "$root/usr/lib/firmware" "$root/usr/lib/udev/rules.d" "$root/usr/lib/tmpfiles.d" "$root/usr/share/doc/$pkg"
+  "$root/usr/lib/firmware/$kabi" "$root/usr/lib/udev/rules.d" "$root/usr/lib/tmpfiles.d" "$root/usr/share/doc/$pkg"
 for m in $modules; do
   install -m 644 "$(find "$work/modules" -name "$m.ko" | head -1)" "$root/usr/lib/modules/$kabi/updates/pupinos/"
 done
 for o in $overlays; do
   install -m 644 "$(find "$work/modules" -name "$o.dtbo" | head -1)" "$root/usr/lib/modules/$kabi/dtb/overlays/"
 done
-install -m 644 "$work/modules/st7789v-1.0/cardputerzero,st7789v_lcd.bin" "$root/usr/lib/firmware/"
-install -m 644 "$work/modules/st7789v-1.0/99-cardputer-zero-lcd.rules" \
-  "$work/modules/tca8418-1.0/99-cardputer-zero-keyboard.rules" \
-  "$work/modules/CardputerZero/60-cardputerzero-leds.rules" "$root/usr/lib/udev/rules.d/"
-install -m 644 "$work/modules/CardputerZero/cardputerzero-leds.conf" "$root/usr/lib/tmpfiles.d/"
+# Every path carries the kernel ABI, so driver packages for two kernels install side by side.
+install -m 644 "$work/modules/st7789v-1.0/cardputerzero,st7789v_lcd.bin" "$root/usr/lib/firmware/$kabi/"
+install -m 644 "$work/modules/st7789v-1.0/99-cardputer-zero-lcd.rules" "$root/usr/lib/udev/rules.d/99-cardputer-zero-lcd-$kabi.rules"
+install -m 644 "$work/modules/tca8418-1.0/99-cardputer-zero-keyboard.rules" "$root/usr/lib/udev/rules.d/99-cardputer-zero-keyboard-$kabi.rules"
+install -m 644 "$work/modules/CardputerZero/60-cardputerzero-leds.rules" "$root/usr/lib/udev/rules.d/60-cardputerzero-leds-$kabi.rules"
+install -m 644 "$work/modules/CardputerZero/cardputerzero-leds.conf" "$root/usr/lib/tmpfiles.d/cardputerzero-leds-$kabi.conf"
 echo 'ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video $sys$devpath/brightness", RUN+="/bin/chmod g+w $sys$devpath/brightness"' \
-  > "$root/usr/lib/udev/rules.d/61-pupinos-backlight.rules"
+  > "$root/usr/lib/udev/rules.d/61-pupinos-backlight-$kabi.rules"
+# raspberrypi-sys-mods' 99-com.rules access rules, which pupinOS does not install: otherwise these are root-only.
+cat > "$root/usr/lib/udev/rules.d/60-pupinos-devices-$kabi.rules" <<'RULES'
+SUBSYSTEM=="spidev", GROUP="spi", MODE="0660"
+SUBSYSTEM=="i2c-dev", GROUP="i2c", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
+SUBSYSTEM=="*gpiomem*", GROUP="gpio", MODE="0660"
+KERNEL=="vchiq|vcio|vc-mem", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", GROUP="video", MODE="0660"
+RULES
 # The overlay's panel is spi:st7789v_lcd, which no module claims, so udev never loads it.
 install -d "$root/usr/lib/modprobe.d"
 echo "alias spi:st7789v_lcd panel-mipi-dbi-m" > "$root/usr/lib/modprobe.d/pupinos-hw-zero-$kabi.conf"
@@ -86,6 +96,10 @@ cat > "$root/DEBIAN/postinst" <<SH
 #!/bin/sh
 set -e
 depmod -a $kabi
+if ! ischroot && [ -d /run/udev ]; then
+  udevadm control --reload || true
+  udevadm trigger --action=change --subsystem-match=spidev --subsystem-match=i2c-dev --subsystem-match=gpio --subsystem-match=gpiomem --subsystem-match=dma_heap --subsystem-match=misc --subsystem-match=vc-mem || true
+fi
 if [ -d /boot/firmware/overlays ] && ischroot; then
   cp /usr/lib/modules/$kabi/dtb/overlays/cardputerzero-v5-overlay.dtbo /usr/lib/modules/$kabi/dtb/overlays/bq27220_v5.dtbo /usr/lib/modules/$kabi/dtb/overlays/spi0-spidev2-gpio22-overlay.dtbo /boot/firmware/overlays/
   sync /boot/firmware/overlays
