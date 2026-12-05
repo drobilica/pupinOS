@@ -1,9 +1,9 @@
 [package]
-name = "pupinos-setup"
+name = "pupinos-firstboot"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "pupinOS first boot: applies Raspberry Pi Imager settings without cloud-init"
+description = "pupinOS first boot: grows the root filesystem, makes SSH host keys, applies Raspberry Pi Imager settings without cloud-init"
 repository = "https://github.com/drobilica/pupinOS"
 
 [dependencies]

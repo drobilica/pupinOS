@@ -226,7 +226,7 @@ The registry is cached and filtered on the device, so browsing does not wait on 
 ### Writing apps
 
 Public docs for the app format (`.desktop` file, status and toast files, keys) and a small
-Rust template using the MIT `pupin-ui` crate. Apps join the apt repo by pull request.
+Rust template using the MIT `pupin-gfx` crate. Apps join the apt repo by pull request.
 
 ## Findings
 
@@ -268,7 +268,7 @@ audio codec, IR and backlight drivers load; no failed units.
   device list also comes from the OS list (`imager.devices`), so `imager.json` needs a
   CardputerZero entry and `devices` tags on the image.
 - Imager 2.0 writes `user:` (not `users:`), `sudo: null`, an `ethernets` block and
-  `regulatory-domain`; `pupinos-setup` handles all of them (dry run on the card's files).
+  `regulatory-domain`; `pupinos-firstboot imager` handles all of them (dry run on the card's files).
 - `hostname` (the command) is not installed; `hostnamectl` is.
 
 rpi-image-gen has no CM0 device; the Zero 2 W is the closest (same BCM2710A1 chip family,

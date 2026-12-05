@@ -14,7 +14,7 @@ status)
     systemctl is-enabled --quiet megalinkd.socket && echo on || echo off
     ;;
 *)
-    echo "usage: megalink enable|disable|status" >&2
+    echo "usage: megalinkctl enable|disable|status" >&2
     exit 2
     ;;
 esac

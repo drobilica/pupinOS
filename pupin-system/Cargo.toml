@@ -7,7 +7,7 @@ description = "pupinOS system engines (power, display, Wi-Fi, Bluetooth, sound) 
 repository = "https://github.com/drobilica/pupinOS"
 
 [dependencies]
-pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.5.0", features = ["test-engine"] }
+pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.6.0", features = ["test-engine"] }
 prost = "0.14"
 libc = "0.2"
 

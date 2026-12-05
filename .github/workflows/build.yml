@@ -15,11 +15,11 @@ jobs:
     runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v5
-      - run: cd setup && cargo test --locked
-      - run: cd setup && cargo clippy --all-targets --locked -- -D warnings
+      - run: cd firstboot && cargo test --locked
+      - run: cd firstboot && cargo clippy --all-targets --locked -- -D warnings
       - run: |
           for f in build.sh scripts/*.sh packages/*/build.sh packages/hw-zero/inside.sh; do bash -n "$f"; done
-          for f in packages/megalink/files/megalink packages/*/files/postinst packages/*/files/prerm packages/*/files/postrm; do sh -n "$f"; done
+          for f in packages/megalink/files/megalinkctl packages/*/files/postinst packages/*/files/prerm packages/*/files/postrm; do sh -n "$f"; done
           for f in ig/device/cardputerzero/cardputerzero.d/customize.overlay/usr/lib/pupinos/*; do sh -n "$f"; done
       - run: cd megalinkd && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
       - run: cd pupin-system && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
@@ -31,8 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup target add aarch64-unknown-linux-musl
-      - name: pupinos-setup package
-        run: packages/setup/build.sh
+      - name: first boot package
+        run: packages/firstboot/build.sh
       - name: driver and kernel packages
         run: packages/hw-zero/build.sh
       - name: megaLink package

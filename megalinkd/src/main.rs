@@ -7,7 +7,7 @@ mod hw;
 
 use hw::{Keyboard, Screen};
 use megalink_proto::*;
-use pupin_ui::Key;
+use pupin_gfx::Key;
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, OwnedFd};

@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pupinos-setup"
+name = "pupinos-firstboot"
 version = "0.1.0"
 dependencies = [
  "yaml-rust2",

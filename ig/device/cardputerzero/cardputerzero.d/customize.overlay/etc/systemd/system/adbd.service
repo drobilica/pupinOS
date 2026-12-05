@@ -7,10 +7,10 @@ Wants=sys-kernel-config.mount
 [Service]
 Type=notify
 Environment=ANDROID_SOCKET_adbd=3
-ExecStartPre=/usr/lib/pupinos/adb gadget setup
+ExecStartPre=/usr/lib/pupinos/usb-debugging gadget setup
 ExecStart=/usr/lib/android-sdk/platform-tools/adbd
-ExecStartPost=/usr/lib/pupinos/adb gadget activate
-ExecStopPost=/usr/lib/pupinos/adb gadget reset
+ExecStartPost=/usr/lib/pupinos/usb-debugging gadget activate
+ExecStopPost=/usr/lib/pupinos/usb-debugging gadget reset
 Restart=on-failure
 RestartSec=2
 

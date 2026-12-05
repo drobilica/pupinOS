@@ -4,7 +4,7 @@ KEYS=/adb_keys
 G=/sys/kernel/config/usb_gadget/pupinos
 FFS=/dev/usb-ffs/adb
 
-die() { echo "adb: $*" >&2; exit 1; }
+die() { echo "usb-debugging: $*" >&2; exit 1; }
 
 valid_key() {
     blob=${1%% *}
@@ -51,7 +51,7 @@ case ${1:-} in
             setup) gadget_setup ;;
             activate) gadget_activate ;;
             reset) gadget_reset ;;
-            *) die "usage: adb gadget setup|activate|reset" ;;
+            *) die "usage: usb-debugging gadget setup|activate|reset" ;;
         esac ;;
     enable) systemctl enable --now adbd.socket adbd.service ;;
     disable) systemctl disable --now adbd.service adbd.socket ;;
@@ -65,7 +65,7 @@ case ${1:-} in
         grep -qF "${key%% *}" "$KEYS" || printf '%s\n' "$key" >> "$KEYS"
         fingerprint "$key" ;;
     revoke)
-        fp=${2:-}; [ -n "$fp" ] || die "usage: adb revoke FINGERPRINT"
+        fp=${2:-}; [ -n "$fp" ] || die "usage: usb-debugging revoke FINGERPRINT"
         [ -f "$KEYS" ] || exit 0
         tmp=$KEYS.new; : > "$tmp"; chmod 600 "$tmp"
         while IFS= read -r line; do
@@ -78,5 +78,5 @@ case ${1:-} in
         while IFS= read -r line; do
             valid_key "$line" && printf '%s\t%s\n' "$(fingerprint "$line")" "${line#* }"
         done < "$KEYS" ;;
-    *) die "usage: adb enable|disable|status|allow|revoke FP|list|gadget ..." ;;
+    *) die "usage: usb-debugging enable|disable|status|allow|revoke FP|list|gadget ..." ;;
 esac

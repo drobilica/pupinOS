@@ -2,8 +2,8 @@
 //! LED, and systemd's socket and file-descriptor-store handover.
 
 use megalink_proto::FRAME_BYTES;
-use pupin_ui::Key;
-use pupin_ui::input::{REMOTE_KEYBOARD, map_key};
+use pupin_gfx::Key;
+use pupin_gfx::input::{REMOTE_KEYBOARD, map_key};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};

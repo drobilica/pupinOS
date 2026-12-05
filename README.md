@@ -51,7 +51,7 @@ Needs podman (or docker) and, on a non-arm64 PC, qemu-user-static with binfmt.
 The Rust part needs `rustup target add aarch64-unknown-linux-musl`.
 
 ```
-packages/setup/build.sh      # first-boot tool       -> out/debs/
+packages/firstboot/build.sh  # first boot            -> out/debs/
 packages/hw-zero/build.sh    # drivers + kernel pin  -> out/debs/
 packages/megalink/build.sh   # megaLink service      -> out/debs/
 packages/system/build.sh     # system engines        -> out/debs/
@@ -68,7 +68,7 @@ GitHub's arm64 runners.
 | `ig/device/cardputerzero/` | edition zero: packages, firmware trims, `config.txt`, presets, first boot |
 | `ig/image/pupinos-mbr/` | disk layout: MBR, FAT boot + ext4 root, by PARTUUID |
 | `packages/hw-zero/` | M5Stack drivers built from source for the current kernel |
-| `setup/` | `pupinos-setup`: applies Raspberry Pi Imager settings at first boot |
+| `firstboot/` | `pupinos-firstboot`: grows the root filesystem, makes SSH host keys and applies Raspberry Pi Imager settings at first boot |
 | `scripts/` | container build, Imager list, weekly kernel and driver check |
 
 ## Releases and updates

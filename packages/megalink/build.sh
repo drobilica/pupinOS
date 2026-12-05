@@ -12,7 +12,8 @@ trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
 install -d "$root/DEBIAN" "$root/usr/share/doc/pupinos-megalink"
 install -Dm755 "megalinkd/target/$target/release/megalinkd" "$root/usr/lib/pupinos/megalinkd"
-install -Dm755 "$f/megalink" "$root/usr/lib/pupinos/megalink"
+install -Dm755 "$f/megalinkctl" "$root/usr/lib/pupinos/megalinkctl"
+ln -s megalinkctl "$root/usr/lib/pupinos/megalink"
 install -Dm644 "$f/megalinkd.socket" "$root/usr/lib/systemd/system/megalinkd.socket"
 install -Dm644 "$f/megalinkd.service" "$root/usr/lib/systemd/system/megalinkd.service"
 install -Dm644 "$f/sysusers.conf" "$root/usr/lib/sysusers.d/megalink.conf"
@@ -31,7 +32,7 @@ Priority: optional
 Homepage: https://github.com/drobilica/pupinOS
 Description: megaLink device service for pupinOS
  Mirrors the screen, types keys and starts apps for the megalink tools on a PC,
- phones and scripts. Off until enabled with /usr/lib/pupinos/megalink enable.
+ phones and scripts. Off until enabled with /usr/lib/pupinos/megalinkctl enable.
 CTL
 mkdir -p out/debs
 dpkg-deb --root-owner-group -b "$root" "out/debs/pupinos-megalink_${ver}_arm64.deb" >/dev/null

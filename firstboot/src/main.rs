@@ -17,16 +17,15 @@ struct Opts {
     default_user: String,
 }
 
+const DONE: &str = "/var/lib/pupinos/firstboot-done";
+
 fn usage() -> ! {
-    eprintln!("usage: pupinos-setup imager [--boot DIR] [--root DIR] [--user NAME] [--dry-run]");
+    eprintln!("usage: pupinos-firstboot                  grow the root filesystem, make SSH host keys, apply Imager settings");
+    eprintln!("       pupinos-firstboot imager [--boot DIR] [--root DIR] [--user NAME] [--dry-run]");
     std::process::exit(2)
 }
 
-fn parse_args() -> Opts {
-    let mut args = std::env::args().skip(1);
-    if args.next().as_deref() != Some("imager") {
-        usage();
-    }
+fn imager_args(mut args: impl Iterator<Item = String>) -> Opts {
     let mut o = Opts {
         boot: "/boot/firmware".into(),
         root: "/".into(),
@@ -132,7 +131,61 @@ fn has_entry(file: &str, name: &str) -> bool {
 }
 
 fn main() {
-    let o = parse_args();
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None => first_boot(),
+        Some("imager") => {
+            if let Err(e) = imager_settings(&imager_args(args)) {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        Some(_) => usage(),
+    }
+}
+
+/// Every step runs even when an earlier one failed; the boot goes on either way.
+fn first_boot() {
+    if let Err(e) = grow_root() {
+        eprintln!("growing the root filesystem failed: {e}");
+    }
+    if let Err(e) = apply(&Action::Run(vec!["ssh-keygen".into(), "-A".into()]), Path::new("/")) {
+        eprintln!("{e}");
+    }
+    let defaults = imager_args(std::iter::empty());
+    if let Err(e) = imager_settings(&defaults) {
+        eprintln!("{e}");
+    }
+    let done = Path::new(DONE);
+    if let Err(e) = done.parent().map_or(Ok(()), fs::create_dir_all).and_then(|_| fs::write(done, b"")) {
+        eprintln!("{DONE}: {e}");
+    }
+    sync();
+}
+
+fn output(program: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new(program).args(args).output().map_err(|e| format!("{program}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{program} exited with {}", out.status));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The root partition takes the rest of the card.
+fn grow_root() -> Result<(), String> {
+    let root = output("findmnt", &["-no", "SOURCE", "/"])?;
+    let disk = format!("/dev/{}", output("lsblk", &["-no", "PKNAME", &root])?);
+    let name = root.trim_start_matches("/dev/");
+    let part = fs::read_to_string(format!("/sys/class/block/{name}/partition")).map_err(|e| format!("{name}: {e}"))?;
+    let steps = [
+        Action::RunInput(vec!["sfdisk".into(), "--no-reread".into(), "--no-tell-kernel".into(), "-N".into(), part.trim().into(), disk.clone()], ", +\n".into()),
+        Action::Run(vec!["partx".into(), "-u".into(), disk]),
+        Action::Run(vec!["resize2fs".into(), root]),
+    ];
+    steps.iter().try_for_each(|a| apply(a, Path::new("/")))
+}
+
+fn imager_settings(o: &Opts) -> Result<(), String> {
     let user_data = match fs::read_to_string(o.boot.join("user-data")) {
         Ok(s) => s,
         Err(_) => {
@@ -140,18 +193,17 @@ fn main() {
             if !o.dry_run {
                 remove_imager_files(&o.boot);
             }
-            return;
+            return Ok(());
         }
     };
     let network = fs::read_to_string(o.boot.join("network-config")).ok();
     let settings = match imager::parse(&user_data, network.as_deref()) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("Imager settings unreadable, nothing applied: {e}");
             if !o.dry_run {
                 remove_imager_files(&o.boot);
             }
-            std::process::exit(1);
+            return Err(format!("Imager settings unreadable, nothing applied: {e}"));
         }
     };
 
@@ -195,14 +247,14 @@ fn main() {
         }
     }
     if o.dry_run {
-        return;
+        return Ok(());
     }
     sync();
     failed += remove_imager_files(&o.boot);
     if failed > 0 {
-        eprintln!("{failed} step(s) failed");
-        std::process::exit(1);
+        return Err(format!("{failed} step(s) failed"));
     }
+    Ok(())
 }
 
 #[cfg(test)]
