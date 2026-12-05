@@ -1,0 +1,83 @@
+#!/bin/sh
+# Stands in for NetworkManager's nmcli in tests, for the calls the Wi-Fi engine makes. State
+# lives in $PUPIN_FAKE_NMCLI. "wrongpass" is a wrong password; others are right.
+d="${PUPIN_FAKE_NMCLI:?}"
+mkdir -p "$d"
+[ -e "$d/saved" ] || echo "7d3c1c52-0001|preconfigured|home-ap" > "$d/saved"
+[ -e "$d/active" ] || echo "home-ap" > "$d/active"
+[ -e "$d/radio" ] || echo enabled > "$d/radio"
+radio=$(cat "$d/radio")
+active=$(cat "$d/active")
+echo "$*" >> "$d/calls"
+esc() { printf %s "$1" | sed 's/\\/\\\\/g; s/:/\\:/g'; }
+aps() {
+    printf '%s\n' "02:00:00:00:00:01|home-ap|6|2437|70|WPA2" "02:00:00:00:00:02|Cafe: Free|1|2412|40|" \
+        "02:00:00:00:00:03|Office|36|5180|55|WPA2 WPA3" "02:00:00:00:00:04||11|2462|30|WPA2"
+}
+security() { aps | while IFS='|' read -r _ s _ _ _ sec; do [ "$s" = "$1" ] && echo "$sec"; done; }
+while :; do
+    case $1 in
+    -t | --ask) shift ;;
+    -f | -w) shift 2 ;;
+    -g) get=$2; shift 2 ;;
+    *) break ;;
+    esac
+done
+case "$1 $2" in
+"radio wifi")
+    case $3 in
+    on) echo enabled > "$d/radio" ;;
+    off) echo disabled > "$d/radio"; : > "$d/active" ;;
+    *) echo "$radio" ;;
+    esac
+    ;;
+"device ")
+    if [ "$radio" != enabled ]; then st=unavailable; elif [ -n "$active" ]; then st=connected; else st=disconnected; fi
+    printf 'eth0:ethernet:unavailable\nwlan0:wifi:%s\nlo:loopback:connected (externally)\n' "$st"
+    ;;
+"device wifi")
+    case $3 in
+    list)
+        aps | while IFS='|' read -r b s ch f sig sec; do
+            u=" "; [ -n "$s" ] && [ "$s" = "$active" ] && u="*"
+            printf '%s:%s:%s:%s:%s MHz:%s:%s\n' "$u" "$(esc "$b")" "$(esc "$s")" "$ch" "$f" "$sig" "${sec:---}"
+        done
+        ;;
+    connect)
+        if [ -n "$(security "$4")" ] && ! grep -q "|$4\$" "$d/saved"; then
+            printf 'Password: '
+            read -r pw
+            case $pw in "" | wrongpass) echo "Error: Connection activation failed: Secrets were required, but not provided." >&2; exit 4 ;; esac
+        fi
+        grep -q "|$4\$" "$d/saved" || echo "7d3c1c52-$(date +%N)|$4|$4" >> "$d/saved"
+        echo "$4" > "$d/active"
+        ;;
+    esac
+    ;;
+"device show")
+    [ "$get" = IP4.ADDRESS ] && [ -n "$active" ] && echo "192.168.1.23/24"
+    ;;
+"connection show")
+    if [ "$3" = uuid ]; then
+        [ "$get" = 802-11-wireless.ssid ] && grep "^$4|" "$d/saved" | cut -d'|' -f3 | while read -r s; do esc "$s"; echo; done
+        exit 0
+    fi
+    while IFS='|' read -r u n _; do printf '%s:%s:802-11-wireless\n' "$(esc "$n")" "$u"; done < "$d/saved"
+    echo "Wired connection 1:5b2f0c8e-0002:802-3-ethernet"
+    ;;
+"connection up")
+    n=$(grep "^$4|" "$d/saved" | cut -d'|' -f3)
+    [ -n "$n" ] || { echo "Error: unknown connection '$4'." >&2; exit 10; }
+    echo "$n" > "$d/active"
+    ;;
+"connection delete")
+    n=$(grep "^$4|" "$d/saved" | cut -d'|' -f3)
+    grep -v "^$4|" "$d/saved" > "$d/saved.new"; mv "$d/saved.new" "$d/saved"
+    [ "$n" = "$active" ] && : > "$d/active"
+    ;;
+*)
+    echo "fake-nmcli: not handled: $*" >&2
+    exit 2
+    ;;
+esac
+exit 0

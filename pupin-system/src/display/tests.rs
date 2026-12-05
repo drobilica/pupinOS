@@ -16,7 +16,7 @@ fn dir(tag: &str) -> PathBuf {
 }
 
 fn engine(d: &Path) -> DisplayEngine {
-    DisplayEngine::new(d.join("display.conf"), Backlight::at(d.join("backlight")))
+    DisplayEngine::new(d.join("display.conf"), Backlight::at(d.join("backlight")), crate::screen::Screen::new(Instant::now()))
 }
 
 fn level(d: &Path) -> String {

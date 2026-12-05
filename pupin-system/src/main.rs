@@ -2,8 +2,13 @@
 //! the engines' sockets is used; it exits a minute after the last client leaves.
 
 mod display;
+mod jobs;
 mod power;
+mod rtnetlink;
+mod screen;
+mod tool;
 mod uevents;
+mod wifi;
 
 use pupin_engine::{Engine, Host};
 use std::os::unix::fs::PermissionsExt;
@@ -34,7 +39,12 @@ fn options() -> Options {
 }
 
 fn engines(o: &Options) -> Vec<Box<dyn Engine>> {
-    let mut v: Vec<Box<dyn Engine>> = vec![Box::new(display::DisplayEngine::default()), Box::new(power::PowerEngine::default())];
+    let screen = screen::Screen::new(std::time::Instant::now());
+    let mut v: Vec<Box<dyn Engine>> = vec![
+        Box::new(display::DisplayEngine::system(screen.clone())),
+        Box::new(power::PowerEngine::default()),
+        Box::new(wifi::WifiEngine::system(screen)),
+    ];
     if o.test_engine {
         v.push(Box::new(pupin_engine::test_engine::TestEngine::default()));
     }

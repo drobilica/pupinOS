@@ -1,11 +1,11 @@
 [Unit]
 Description=pupinOS system engines
-Requires=pupin-power.socket pupin-display.socket
-After=pupin-power.socket pupin-display.socket
+Requires=pupin-power.socket pupin-display.socket pupin-wifi.socket
+After=pupin-power.socket pupin-display.socket pupin-wifi.socket
 
 [Service]
 ExecStart=/usr/lib/pupinos/pupin-system
-Sockets=pupin-power.socket pupin-display.socket
+Sockets=pupin-power.socket pupin-display.socket pupin-wifi.socket
 User=pupin-system
 Group=pupin-system
 SupplementaryGroups=video

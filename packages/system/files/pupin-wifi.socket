@@ -1,0 +1,11 @@
+[Unit]
+Description=pupinOS Wi-Fi engine: networks, connect, forget, idle-off
+
+[Socket]
+ListenStream=/run/pupin/engine/wifi.sock
+SocketMode=0666
+FileDescriptorName=wifi
+Service=pupin-system.service
+
+[Install]
+WantedBy=sockets.target
