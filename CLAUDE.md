@@ -34,6 +34,9 @@ The same loop on every machine and in every pupin repo (pupinOS, pupinUI, pupinR
    is actually done. Give it the goal and the diff, not your reasoning. Fix what is real and
    rerun the tests.
    Small fixes, docs and follow-ups to a reviewed feature get no review of their own.
+   **Decisions** that come up along the way go to one fresh Fable subagent, given the question,
+   options and constraints; its call stands. The owner is asked only for what needs their
+   hands (hardware, reflash), public releases, secrets, deleting data or spending.
 5. **Push.** When 2-4 pass, commit and push to `main` without asking, then report the commit
    hash and what changed. Do not push failing, unverified or experimental work.
    Network and git commands run under `timeout`.
