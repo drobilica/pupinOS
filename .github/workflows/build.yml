@@ -19,7 +19,9 @@ jobs:
       - run: cd setup && cargo clippy --all-targets --locked -- -D warnings
       - run: |
           for f in build.sh scripts/*.sh packages/*/build.sh packages/hw-zero/inside.sh; do bash -n "$f"; done
+          for f in packages/megalink/files/megalink packages/megalink/files/postinst packages/megalink/files/prerm packages/megalink/files/postrm; do sh -n "$f"; done
           for f in ig/device/cardputerzero/cardputerzero.d/customize.overlay/usr/lib/pupinos/*; do sh -n "$f"; done
+      - run: cd megalinkd && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
 
   image:
     needs: test
@@ -32,6 +34,8 @@ jobs:
         run: packages/setup/build.sh
       - name: driver and kernel packages
         run: packages/hw-zero/build.sh
+      - name: megaLink package
+        run: packages/megalink/build.sh
       - name: image
         run: |
           case "$GITHUB_REF" in refs/tags/zero-*) export PUPINOS_VERSION=${GITHUB_REF_NAME#zero-} ;; esac

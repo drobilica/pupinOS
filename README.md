@@ -53,6 +53,7 @@ The Rust part needs `rustup target add aarch64-unknown-linux-musl`.
 ```
 packages/setup/build.sh      # first-boot tool       -> out/debs/
 packages/hw-zero/build.sh    # drivers + kernel pin  -> out/debs/
+packages/megalink/build.sh   # megaLink service      -> out/debs/
 ./build.sh zero              # image                 -> out/pupinOS-zero-<date>.img.zst
 ```
 

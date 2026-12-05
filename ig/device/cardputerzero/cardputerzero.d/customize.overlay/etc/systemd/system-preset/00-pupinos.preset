@@ -29,3 +29,5 @@ disable rsync.service
 disable systemd-journald-audit.socket
 disable adbd.service
 disable adbd.socket
+disable megalinkd.service
+disable megalinkd.socket

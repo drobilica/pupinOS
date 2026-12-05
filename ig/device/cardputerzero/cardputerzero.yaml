@@ -101,7 +101,7 @@ mmdebstrap:
     - |-
       set -eu
       debs="$SRCROOT/../out/debs"
-      for p in pupinos-kernel-zero pupinos-hw-zero- pupinos-setup; do
+      for p in pupinos-kernel-zero pupinos-hw-zero- pupinos-setup pupinos-megalink; do
         ls "$debs/$p"*.deb >/dev/null 2>&1 || { echo "missing $debs/$p*.deb: run packages/*/build.sh first" >&2; exit 1; }
       done
       mkdir -p "$1/tmp/pupinos-debs"
