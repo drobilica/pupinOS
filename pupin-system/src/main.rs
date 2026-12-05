@@ -1,6 +1,7 @@
 //! pupin-system: the host process for pupinOS's system engines. systemd starts it when one of
 //! the engines' sockets is used; it exits a minute after the last client leaves.
 
+mod display;
 mod power;
 mod uevents;
 
@@ -33,7 +34,7 @@ fn options() -> Options {
 }
 
 fn engines(o: &Options) -> Vec<Box<dyn Engine>> {
-    let mut v: Vec<Box<dyn Engine>> = vec![Box::new(power::PowerEngine::default())];
+    let mut v: Vec<Box<dyn Engine>> = vec![Box::new(display::DisplayEngine::default()), Box::new(power::PowerEngine::default())];
     if o.test_engine {
         v.push(Box::new(pupin_engine::test_engine::TestEngine::default()));
     }

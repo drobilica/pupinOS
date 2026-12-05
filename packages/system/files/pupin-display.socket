@@ -1,0 +1,11 @@
+[Unit]
+Description=pupinOS display engine: brightness, screen-off time, system theme
+
+[Socket]
+ListenStream=/run/pupin/engine/display.sock
+SocketMode=0666
+FileDescriptorName=display
+Service=pupin-system.service
+
+[Install]
+WantedBy=sockets.target

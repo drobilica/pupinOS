@@ -314,8 +314,10 @@ the apt source in the image (system service, crash fallback), the signed apt rep
 updates through tryboot (`kernel-trial`), `updates`, releases with an Imager list, the weekly
 kernel and driver build, pupinUI 0.4.0 (Wi-Fi, Bluetooth, Sound, Updates, Ext/Grove 5V, Reset,
 self-test, Terminal, lock, Wi-Fi idle-off), megaLink (`pupinos-megalink`), the engine host
-`pupin-system` with the power engine (`pupinos-system`: battery, alarms, power off and
-reboot without sudo; pupinUI is its client).
+`pupin-system` with the power and display engines (`pupinos-system`: battery, alarms, power
+off and reboot without sudo; brightness, screen-off time, the system theme in
+`/var/lib/pupin-system/display.conf`, and the backlight, which only it writes; pupinUI is
+their client).
 
 Open in pupinUI: "Erase everything"; the Cap check (I2C address unknown, `/dev/i2c-1`
 root-only).

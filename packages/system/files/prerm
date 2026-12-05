@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    systemctl disable --now pupin-power.socket >/dev/null 2>&1 || true
+    systemctl disable --now pupin-power.socket pupin-display.socket >/dev/null 2>&1 || true
     systemctl stop pupin-system.service >/dev/null 2>&1 || true
 fi
