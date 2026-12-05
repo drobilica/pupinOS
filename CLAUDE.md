@@ -18,7 +18,9 @@ repo at drobilica.com/apt). A pupinUI feature that calls a pupinOS helper needs 
 
 ## How changes are made
 
-The same loop on every machine and in every pupin repo (pupinOS, pupinUI, pupinRF, megalink, apt):
+The same loop on every machine and in every pupin repo (pupinOS, pupinUI, pupin-sdk, pupinRF, apt,
+pupin-docs). The feature plan, the work queue and when to ask the owner are in pupin-docs
+(`../pupin-docs/CLAUDE.md`, `docs/features.md`):
 
 1. **Change.** Small, focused commits. Don't overexplain. No code comments unless truly
    necessary (a measured hardware fact, the reason for a workaround, `SAFETY:`), and then one
