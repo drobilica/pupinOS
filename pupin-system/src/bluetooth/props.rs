@@ -1,6 +1,7 @@
 //! BlueZ properties as the API's device and adapter.
 
-use pupin_engine::api::bluetooth::Device;
+use super::trackers::{self, Adv};
+use pupin_engine::api::bluetooth::{Device, TrackerKind};
 use std::collections::HashMap;
 use zbus::zvariant::OwnedValue;
 
@@ -28,8 +29,19 @@ fn get<T: TryFrom<OwnedValue>>(props: &Props, key: &str) -> Option<T> {
     props.get(key).and_then(|v| v.try_clone().ok()).and_then(|v| T::try_from(v).ok())
 }
 
-/// Takes the properties present in `props`; those named in `gone` are reset.
-pub fn apply_device(d: &mut Device, props: &Props, gone: &[String]) {
+/// `0xFEAA` from `0000feaa-0000-1000-8000-00805f9b34fb`; None for other UUIDs.
+fn short_uuid(uuid: &str) -> Option<u16> {
+    let rest = uuid.strip_prefix("0000")?.strip_suffix("-0000-1000-8000-00805f9b34fb")?;
+    u16::from_str_radix(rest, 16).ok()
+}
+
+fn bytes(v: &OwnedValue) -> Vec<u8> {
+    v.try_clone().ok().and_then(|v| Vec::<u8>::try_from(v).ok()).unwrap_or_default()
+}
+
+/// Takes the properties present in `props`, advert data into `adv`; those named in `gone` are
+/// reset.
+pub fn apply_device(d: &mut Device, adv: &mut Adv, props: &Props, gone: &[String]) {
     d.name = get::<String>(props, "Name").map_or_else(|| std::mem::take(&mut d.name), |n| n.chars().filter(|c| !c.is_control()).collect());
     d.paired = get(props, "Paired").unwrap_or(d.paired);
     d.connected = get(props, "Connected").unwrap_or(d.connected);
@@ -42,18 +54,33 @@ pub fn apply_device(d: &mut Device, props: &Props, gone: &[String]) {
     d.appearance = get::<u16>(props, "Appearance").map_or(d.appearance, u32::from);
     d.random_address = get::<String>(props, "AddressType").map_or(d.random_address, |t| t == "random");
     if let Some(data) = get::<HashMap<u16, OwnedValue>>(props, "ManufacturerData") {
-        let mut ids: Vec<u32> = data.keys().map(|&k| k.into()).collect();
-        ids.sort_unstable();
-        d.manufacturers = ids;
+        adv.manufacturer = data.iter().map(|(&k, v)| (k, bytes(v))).collect();
+        adv.manufacturer.sort();
+    }
+    if let Some(data) = get::<HashMap<String, OwnedValue>>(props, "ServiceData") {
+        adv.service_data = data.iter().filter_map(|(k, v)| Some((short_uuid(k)?, bytes(v)))).collect();
+    }
+    if let Some(uuids) = get::<Vec<String>>(props, "UUIDs") {
+        adv.uuids = uuids.iter().filter_map(|u| short_uuid(u)).collect();
     }
     for name in gone {
         match name.as_str() {
             "RSSI" => d.rssi = None,
             "Name" => d.name.clear(),
-            "ManufacturerData" => d.manufacturers.clear(),
+            "ManufacturerData" => adv.manufacturer.clear(),
+            "ServiceData" => adv.service_data.clear(),
+            "UUIDs" => adv.uuids.clear(),
             _ => {}
         }
     }
+    d.manufacturers = adv.manufacturer.iter().map(|&(k, _)| k.into()).collect();
+    let (kind, separated) = trackers::classify(adv).unwrap_or((TrackerKind::None, None));
+    (d.tracker, d.separated) = (kind as i32, separated);
+}
+
+/// A changed property that comes with each advert heard, not only from BlueZ's cache.
+pub fn heard(changed: &Props) -> bool {
+    ["RSSI", "ManufacturerData", "ServiceData"].iter().any(|k| changed.contains_key(*k))
 }
 
 pub fn apply_adapter(a: &mut Adapter, props: &Props) {
@@ -79,11 +106,25 @@ mod tests {
         assert_eq!(device_path("/org/bluez/hci0", "AA:BB:CC:DD:EE:0F"), "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_0F");
         let maker: HashMap<u16, Value> = HashMap::from([(0x004c, Value::from(vec![1u8, 2])), (0x0006, Value::from(vec![3u8]))]);
         let mut d = Device::default();
-        apply_device(&mut d, &props(vec![("Name", Value::from("Earbuds")), ("Paired", Value::from(true)), ("RSSI", Value::from(-61i16)), ("Icon", Value::from("audio-headset")), ("Appearance", Value::from(0x0941u16)), ("AddressType", Value::from("random")), ("ManufacturerData", Value::from(maker))]), &[]);
+        let mut adv = Adv::default();
+        apply_device(&mut d, &mut adv, &props(vec![("Name", Value::from("Earbuds")), ("Paired", Value::from(true)), ("RSSI", Value::from(-61i16)), ("Icon", Value::from("audio-headset")), ("Appearance", Value::from(0x0941u16)), ("AddressType", Value::from("random")), ("ManufacturerData", Value::from(maker))]), &[]);
         assert_eq!((d.name.as_str(), d.paired, d.rssi, d.icon.as_str(), d.appearance, d.random_address), ("Earbuds", true, Some(-61), "audio-headset", 0x0941, true));
         assert_eq!(d.manufacturers, [0x0006, 0x004c]);
-        apply_device(&mut d, &props(vec![("Connected", Value::from(true))]), &["RSSI".into()]);
+        assert_eq!(d.tracker(), TrackerKind::None);
+        apply_device(&mut d, &mut adv, &props(vec![("Connected", Value::from(true))]), &["RSSI".into()]);
         assert_eq!((d.name.as_str(), d.connected, d.rssi), ("Earbuds", true, None), "a change keeps the rest");
+        let tile: HashMap<String, Value> = HashMap::from([("0000feed-0000-1000-8000-00805f9b34fb".to_string(), Value::from(vec![1u8]))]);
+        let airtag: HashMap<u16, Value> = HashMap::from([(0x004c, Value::from(vec![0x12u8, 0x19, 0x10, 0]))]);
+        let mut t = Device::default();
+        let mut adv = Adv::default();
+        apply_device(&mut t, &mut adv, &props(vec![("ServiceData", Value::from(tile)), ("RSSI", Value::from(-70i16))]), &[]);
+        assert_eq!((t.tracker(), t.separated), (TrackerKind::Tile, None));
+        apply_device(&mut t, &mut adv, &props(vec![("ManufacturerData", Value::from(airtag))]), &[]);
+        assert_eq!((t.tracker(), t.separated, t.manufacturers.as_slice()), (TrackerKind::AirTag, Some(true), &[0x004c][..]), "the advert's data adds up");
+        apply_device(&mut t, &mut adv, &props(vec![]), &["ManufacturerData".into(), "ServiceData".into()]);
+        assert_eq!(t.tracker(), TrackerKind::None);
+        assert!(heard(&props(vec![("RSSI", Value::from(-70i16))])) && !heard(&props(vec![("Connected", Value::from(true))])));
+        assert_eq!((short_uuid("0000feaa-0000-1000-8000-00805f9b34fb"), short_uuid("03b80e5a-ede8-4b33-a751-6ce34ec4c700")), (Some(0xFEAA), None));
         let mut a = Adapter::default();
         apply_adapter(&mut a, &props(vec![("Address", Value::from("B8:27:EB:00:00:01")), ("Alias", Value::from("cardputer")), ("Powered", Value::from(true))]));
         apply_adapter(&mut a, &props(vec![("Discovering", Value::from(true))]));

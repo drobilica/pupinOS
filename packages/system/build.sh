@@ -37,7 +37,7 @@ Homepage: https://github.com/drobilica/pupinOS
 Description: pupinOS system engines
  The battery, power off and reboot, the display (brightness, screen-off
  time, system theme), Wi-Fi (networks, connect, forget, idle-off) and
- Bluetooth (devices, pairing, connect, forget) as engines on
+ Bluetooth (devices, pairing, connect, forget, item trackers) as engines on
  /run/pupin/engine, and sound (volume, mute) in a second host that runs as the
  device user, for the device UI, megaLink and scripts alike. Started on demand.
 CTL

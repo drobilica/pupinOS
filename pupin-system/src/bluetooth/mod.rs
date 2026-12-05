@@ -1,17 +1,19 @@
 //! The Bluetooth engine: the radio, devices nearby and paired, pairing with its code prompts,
-//! connecting and forgetting, through BlueZ.
+//! connecting and forgetting, and watching for item trackers, through BlueZ.
 
 mod bluez;
 mod props;
+mod trackers;
 
 use bluez::{Bluez, BluezThread, Cmd, News, Reply, Task};
 use prost::Message;
 use props::Adapter;
-use pupin_engine::api::bluetooth::{self as api, Device, Done, Happened, Job, Op, Prompt, PromptKind, State};
+use pupin_engine::api::bluetooth::{self as api, Device, Done, Happened, Job, Op, Prompt, PromptKind, Signal, State, TrackerKind};
 use pupin_engine::{Engine, FailureCode, Outcome, Refusal};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::os::fd::RawFd;
 use std::time::{Duration, Instant};
+use trackers::{Book, Heard};
 
 /// More waiting jobs than this are refused as busy.
 const MAX_JOBS: usize = 4;
@@ -19,6 +21,9 @@ const SCAN_DEFAULT: u32 = 10;
 const SCAN_MAX: u32 = 60;
 /// Device list and signal changes go out at most this often.
 const COALESCE: Duration = Duration::from_secs(1);
+/// The located device's readings go out at most this often.
+const SIGNAL_GAP: Duration = Duration::from_millis(250);
+const ENDED_FOR_PAIRING: &str = "ended for a pairing or connect";
 
 struct Queued {
     job: Job,
@@ -53,12 +58,22 @@ pub struct BluetoothEngine {
     queue: VecDeque<Queued>,
     running: Option<Running>,
     scan_until: Option<Instant>,
+    watch_until: Option<Instant>,
+    /// The trackers heard while the host lives.
+    book: Book,
+    /// The address or tracker id a watch locates.
+    locate: String,
+    signal_sent: Option<Instant>,
+    /// When the last call or news came: the state's times count to it, so time passing alone
+    /// sends no state event.
+    as_of: Instant,
     prompt: Option<Prompt>,
     /// The state watchers last got.
     sent: State,
     /// A coalesced state event is due then.
     send_at: Option<Instant>,
-    dones: Vec<Vec<u8>>,
+    /// Dones and other events that go out at once.
+    urgent: Vec<Vec<u8>>,
 }
 
 impl BluetoothEngine {
@@ -78,10 +93,15 @@ impl BluetoothEngine {
             queue: VecDeque::new(),
             running: None,
             scan_until: None,
+            watch_until: None,
+            book: Book::default(),
+            locate: String::new(),
+            signal_sent: None,
+            as_of: Instant::now(),
             prompt: None,
             sent: State::default(),
             send_at: None,
-            dones: Vec::new(),
+            urgent: Vec::new(),
         }
     }
 
@@ -112,11 +132,13 @@ impl BluetoothEngine {
             job_address,
             prompt: self.prompt.clone(),
             devices,
+            watch_secs_left: self.watch_until.map_or(0, |t| t.saturating_duration_since(self.as_of).as_secs_f32().ceil() as u32),
+            trackers: self.book.present(self.as_of),
         }
     }
 
     fn done(&mut self, job: Job, address: String, error: String) {
-        self.dones.push(api::event(Happened::Done(Done { job: job as i32, address, error })));
+        self.urgent.push(api::event(Happened::Done(Done { job: job as i32, address, error, ..Done::default() })));
     }
 
     fn enqueue(&mut self, job: Job, address: String, task: Task, answer: Option<Reply>) -> Result<(), Refusal> {
@@ -134,6 +156,7 @@ impl BluetoothEngine {
         let Some(q) = self.queue.pop_front() else { return };
         if matches!(q.task, Task::Pair(_) | Task::Connect(_)) {
             self.stop_scan();
+            self.stop_watch(ENDED_FOR_PAIRING);
         }
         self.bluez.send(Cmd::Run(q.task));
         self.running = Some(Running { job: q.job, address: q.address, answer: q.answer });
@@ -144,13 +167,18 @@ impl BluetoothEngine {
         self.running.iter().map(|r| r.job).chain(self.queue.iter().map(|q| q.job)).any(|j| matches!(j, Job::Pairing | Job::Connecting))
     }
 
-    fn start_scan(&mut self, seconds: u32, now: Instant) -> Result<(), Refusal> {
+    fn can_listen(&self) -> Result<(), Refusal> {
         if !self.reading && !self.adapter.as_ref().is_some_and(|a| a.powered) {
             return Err(Refusal::bad_request("Bluetooth is off"));
         }
         if self.radio_taken() {
             return Err(Refusal::new(FailureCode::Busy, "Bluetooth is pairing or connecting"));
         }
+        Ok(())
+    }
+
+    fn start_scan(&mut self, seconds: u32, now: Instant) -> Result<(), Refusal> {
+        self.can_listen()?;
         let seconds = if seconds == 0 { SCAN_DEFAULT } else { seconds.min(SCAN_MAX) };
         if self.scan_until.is_none() {
             self.devices.retain(|_, k| k.present);
@@ -168,14 +196,57 @@ impl BluetoothEngine {
         }
     }
 
+    /// Watches for trackers; one running is extended, never shortened, and takes the new device
+    /// to locate.
+    fn start_watch(&mut self, w: api::Watch, now: Instant) -> Result<(), Refusal> {
+        self.can_listen()?;
+        let seconds = if w.seconds == 0 { api::WATCH_SECS } else { w.seconds.min(api::WATCH_MAX_SECS) };
+        if self.watch_until.is_none() {
+            self.bluez.send(Cmd::Watch(true));
+        }
+        let until = now + Duration::from_secs(seconds.into());
+        self.watch_until = Some(self.watch_until.map_or(until, |t| t.max(until)));
+        (self.locate, self.signal_sent) = (w.locate, None);
+        Ok(())
+    }
+
+    /// Ends a watch: its Done carries the trackers heard; the book stays for the next watch.
+    fn stop_watch(&mut self, error: &str) {
+        if self.watch_until.take().is_some() {
+            self.bluez.send(Cmd::Watch(false));
+            self.locate.clear();
+            let trackers = self.book.present(self.as_of);
+            self.urgent.push(api::event(Happened::Done(Done { job: Job::Watching as i32, error: error.into(), trackers, ..Done::default() })));
+        }
+    }
+
+    /// A device's advert, while watching: trackers into the book, the located one's signal out.
+    fn heard(&mut self, d: &Device, now: Instant) {
+        let (Some(_), Some(rssi)) = (self.watch_until, d.rssi) else { return };
+        if d.tracker() != TrackerKind::None {
+            let h = Heard { address: &d.address, name: &d.name, rssi, kind: d.tracker(), separated: d.separated };
+            if let Some(t) = self.book.hear(&h, now) {
+                self.urgent.push(api::event(Happened::Tracker(t)));
+            }
+        }
+        let located = !self.locate.is_empty() && (self.locate == d.address || self.book.resolve(&self.locate) == d.address);
+        if located && self.signal_sent.is_none_or(|t| now >= t + SIGNAL_GAP) {
+            self.signal_sent = Some(now);
+            let id = self.book.id_of(&d.address).unwrap_or(&d.address).to_string();
+            self.urgent.push(api::event(Happened::Signal(Signal { id, address: d.address.clone(), rssi })));
+        }
+    }
+
     fn change(&mut self, op: Op, now: Instant) -> Result<(), Refusal> {
         match op {
             Op::Get(_) => Ok(()),
             Op::Scan(s) => self.start_scan(s.seconds, now),
             Op::StopScan(_) => {
                 self.stop_scan();
+                self.stop_watch("");
                 Ok(())
             }
+            Op::Watch(w) => self.start_watch(w, now),
             Op::SetRadio(r) => self.enqueue(if r.on { Job::TurningOn } else { Job::TurningOff }, String::new(), Task::Radio(r.on), None),
             Op::Pair(p) => {
                 let answer = if p.confirm { Some(Reply::Yes) } else { p.code.map(Reply::Code) };
@@ -202,7 +273,7 @@ impl BluetoothEngine {
     }
 
     /// Takes the BlueZ thread's news; true when watchers should hear at once.
-    fn take(&mut self, news: News) -> bool {
+    fn take(&mut self, news: News, now: Instant) -> bool {
         match news {
             News::Snapshot(adapter, devices) => {
                 self.adapter = adapter;
@@ -217,11 +288,15 @@ impl BluetoothEngine {
                     self.devices.retain(|_, k| k.present);
                     self.found.clear();
                     self.stop_scan();
+                    self.stop_watch("Bluetooth is off");
                 }
                 self.adapter = Some(a);
                 true
             }
-            News::Device(d) => {
+            News::Device { device: d, heard } => {
+                if heard {
+                    self.heard(&d, now);
+                }
                 let link_changed = self.devices.get(&d.address).is_some_and(|k| (k.device.paired, k.device.connected) != (d.paired, d.connected));
                 if self.scan_until.is_some() {
                     self.found.insert(d.address.clone());
@@ -242,7 +317,10 @@ impl BluetoothEngine {
             }
             News::ScanFailed(why) => {
                 if self.scan_until.take().is_some() {
-                    self.done(Job::Scanning, String::new(), why);
+                    self.done(Job::Scanning, String::new(), why.clone());
+                }
+                if self.watch_until.is_some() {
+                    self.stop_watch(&why);
                 }
                 true
             }
@@ -277,6 +355,8 @@ impl BluetoothEngine {
                 if self.scan_until.take().is_some() {
                     self.done(Job::Scanning, String::new(), why.clone());
                 }
+                self.stop_watch(&why);
+                self.book = Book::default();
                 if std::mem::take(&mut self.reading) {
                     self.done(Job::Reading, String::new(), why.clone());
                 }
@@ -312,7 +392,7 @@ impl BluetoothEngine {
         } else {
             self.send_at = None;
         }
-        events.append(&mut self.dones);
+        events.append(&mut self.urgent);
         events
     }
 }
@@ -328,6 +408,7 @@ impl Engine for BluetoothEngine {
 
     fn handle(&mut self, call: &[u8], now: Instant) -> Result<Outcome, Refusal> {
         let op = api::decode(call).ok_or_else(|| Refusal::bad_request("not a bluetooth call"))?;
+        self.as_of = now;
         self.open();
         self.change(op, now)?;
         self.start_next();
@@ -340,7 +421,7 @@ impl Engine for BluetoothEngine {
     }
 
     fn deadline(&self) -> Option<Instant> {
-        [self.scan_until, self.send_at].into_iter().flatten().min()
+        [self.scan_until, self.watch_until, self.send_at].into_iter().flatten().min()
     }
 
     fn watched(&mut self, anyone: bool) {
@@ -354,10 +435,17 @@ impl Engine for BluetoothEngine {
     fn ready(&mut self, now: Instant) -> Vec<Vec<u8>> {
         let mut urgent = false;
         for news in self.bluez.news() {
-            urgent |= self.take(news);
+            self.as_of = now;
+            urgent |= self.take(news, now);
         }
         if self.scan_until.is_some_and(|t| now >= t) {
+            self.as_of = now;
             self.stop_scan();
+            urgent = true;
+        }
+        if self.watch_until.is_some_and(|t| now >= t) {
+            self.as_of = now;
+            self.stop_watch("");
             urgent = true;
         }
         self.start_next();
@@ -367,7 +455,7 @@ impl Engine for BluetoothEngine {
     }
 
     fn busy(&self) -> bool {
-        self.reading || self.running.is_some() || !self.queue.is_empty() || self.scan_until.is_some() || self.prompt.is_some() || self.send_at.is_some()
+        self.reading || self.running.is_some() || !self.queue.is_empty() || self.scan_until.is_some() || self.watch_until.is_some() || self.prompt.is_some() || self.send_at.is_some()
     }
 }
 

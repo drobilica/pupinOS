@@ -2,7 +2,8 @@
 //! job at a time; and the pairing agent. The host's thread never waits on the bus.
 
 use super::props::{self, Adapter, Props};
-use crate::wake::{Ringer, Wake};
+use super::trackers::Adv;
+use pupin_engine::{Ringer, Wake};
 use futures_lite::{StreamExt, future};
 use pupin_engine::api::bluetooth::{Device, Prompt, PromptKind};
 use std::collections::HashMap;
@@ -35,6 +36,8 @@ pub enum Cmd {
     Open,
     Close,
     Scan(bool),
+    /// Watching for trackers: every advert, Bluetooth LE only unless a scan runs too.
+    Watch(bool),
     Run(Task),
     /// Answers the open prompt; dropped when none is open.
     Answer(Reply),
@@ -63,7 +66,8 @@ pub enum News {
     /// What BlueZ has now; `None` without an adapter or BlueZ.
     Snapshot(Option<Adapter>, Vec<Device>),
     Adapter(Adapter),
-    Device(Device),
+    /// A device changed; `heard` when an advert came, not only BlueZ's cache.
+    Device { device: Device, heard: bool },
     Removed(String),
     Prompt(Prompt),
     PromptGone,
@@ -136,7 +140,7 @@ async fn run(cmds: async_channel::Receiver<Cmd>, out: Out) {
                 Err(e) => out.post(News::Lost(e.to_string())),
             },
             Cmd::Run(_) => out.post(News::Done(Err("Bluetooth is not open".into()))),
-            Cmd::Close | Cmd::Scan(_) | Cmd::Answer(_) => {}
+            Cmd::Close | Cmd::Scan(_) | Cmd::Watch(_) | Cmd::Answer(_) => {}
         }
     }
 }
@@ -145,7 +149,7 @@ async fn run(cmds: async_channel::Receiver<Cmd>, out: Out) {
 #[derive(Default)]
 struct Known {
     adapter: Option<(String, Adapter)>,
-    devices: HashMap<String, Device>,
+    devices: HashMap<String, (Device, Adv)>,
 }
 
 impl Known {
@@ -180,7 +184,7 @@ async fn session(cmds: &async_channel::Receiver<Cmd>, out: &Out) -> zbus::Result
     let mut known = Known::default();
     snapshot(&conn, &mut known, out).await;
     let mut job: Option<Job> = None;
-    let mut scanning = false;
+    let mut listening = Listening::default();
     loop {
         let running = async {
             match job.as_mut() {
@@ -193,22 +197,15 @@ async fn session(cmds: &async_channel::Receiver<Cmd>, out: &Out) -> zbus::Result
             Woke::Signal(Some(Ok(msg))) => signal(&conn, &msg, &mut known, out).await,
             Woke::Signal(_) => return Err(zbus::Error::Failure("the bus closed".into())),
             Woke::Cmd(None | Some(Cmd::Close)) => {
-                if scanning {
-                    let _ = discovery(&conn, &known, false).await;
-                }
+                listening.set(&conn, &known, out, false, false).await;
                 return Ok(());
             }
             Woke::Cmd(Some(Cmd::Open)) => snapshot(&conn, &mut known, out).await,
-            Woke::Cmd(Some(Cmd::Scan(on))) => {
-                scanning = on;
-                if let Err(e) = discovery(&conn, &known, on).await {
-                    scanning = false;
-                    out.post(News::ScanFailed(e));
-                }
-            }
+            Woke::Cmd(Some(Cmd::Scan(on))) => listening.set(&conn, &known, out, on, listening.watch).await,
+            Woke::Cmd(Some(Cmd::Watch(on))) => listening.set(&conn, &known, out, listening.scan, on).await,
             Woke::Cmd(Some(Cmd::Run(task))) => {
                 let adapter = known.adapter.as_ref().map(|(p, _)| p.clone());
-                let paired = known.devices.values().filter(|d| d.paired).map(|d| d.address.clone()).collect();
+                let paired = known.devices.values().filter(|(d, _)| d.paired).map(|(d, _)| d.address.clone()).collect();
                 job = Some(Box::pin(run_task(conn.clone(), adapter, paired, task)));
             }
             Woke::Cmd(Some(Cmd::Answer(reply))) => {
@@ -244,13 +241,13 @@ async fn snapshot(conn: &Connection, known: &mut Known, out: &Out) {
         if let (Some(p), Some(address)) = (ifaces.get("org.bluez.Device1"), props::device_address(path.as_str()))
             && known.on_adapter(path.as_str())
         {
-            let mut d = Device { address: address.clone(), ..Device::default() };
-            props::apply_device(&mut d, p, &[]);
-            known.devices.insert(address, d);
+            let (mut d, mut adv) = (Device { address: address.clone(), ..Device::default() }, Adv::default());
+            props::apply_device(&mut d, &mut adv, p, &[]);
+            known.devices.insert(address, (d, adv));
         }
     }
     let adapter = known.adapter.as_ref().map(|(_, a)| a.clone());
-    out.post(News::Snapshot(adapter, known.devices.values().cloned().collect()));
+    out.post(News::Snapshot(adapter, known.devices.values().map(|(d, _)| d.clone()).collect()));
 }
 
 async fn signal(conn: &Connection, msg: &Message, known: &mut Known, out: &Out) {
@@ -273,9 +270,9 @@ async fn signal(conn: &Connection, msg: &Message, known: &mut Known, out: &Out) 
             } else if let (Some(p), Some(address)) = (ifaces.get("org.bluez.Device1"), props::device_address(path.as_str()))
                 && known.on_adapter(path.as_str())
             {
-                let d = known.devices.entry(address.clone()).or_insert_with(|| Device { address, ..Device::default() });
-                props::apply_device(d, p, &[]);
-                out.post(News::Device(d.clone()));
+                let (d, adv) = known.devices.entry(address.clone()).or_insert_with(|| (Device { address, ..Device::default() }, Adv::default()));
+                props::apply_device(d, adv, p, &[]);
+                out.post(News::Device { device: d.clone(), heard: props::heard(p) });
             }
         }
         "InterfacesRemoved" => {
@@ -299,15 +296,69 @@ async fn signal(conn: &Connection, msg: &Message, known: &mut Known, out: &Out) 
                     }
                 }
                 "org.bluez.Device1" => {
-                    if let Some(d) = props::device_address(path.as_str()).and_then(|a| known.devices.get_mut(&a)) {
-                        props::apply_device(d, &changed, &gone);
-                        out.post(News::Device(d.clone()));
+                    if let Some((d, adv)) = props::device_address(path.as_str()).and_then(|a| known.devices.get_mut(&a)) {
+                        props::apply_device(d, adv, &changed, &gone);
+                        out.post(News::Device { device: d.clone(), heard: props::heard(&changed) });
                     }
                 }
                 _ => {}
             }
         }
         _ => {}
+    }
+}
+
+/// What discovery is on for.
+#[derive(Default)]
+struct Listening {
+    scan: bool,
+    watch: bool,
+    /// What BlueZ was last told.
+    filter: Option<Filter>,
+    discovering: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Filter {
+    every_advert: bool,
+    le_only: bool,
+}
+
+impl Listening {
+    /// Discovery for a scan, a watch, both or neither; when it fails, for neither.
+    async fn set(&mut self, conn: &Connection, known: &Known, out: &Out, scan: bool, watch: bool) {
+        (self.scan, self.watch) = (scan, watch);
+        if let Err(e) = self.apply(conn, known).await {
+            (self.scan, self.watch) = (false, false);
+            let _ = self.apply(conn, known).await;
+            out.post(News::ScanFailed(e));
+        }
+    }
+
+    /// Sets BlueZ's discovery filter and starts or stops discovery to match.
+    async fn apply(&mut self, conn: &Connection, known: &Known) -> Result<(), String> {
+        let filter = Filter { every_advert: self.watch, le_only: self.watch && !self.scan };
+        if (self.scan || self.watch) && self.filter != Some(filter) {
+            let Some((adapter, _)) = &known.adapter else { return Err("no Bluetooth adapter".into()) };
+            let mut f: HashMap<&str, Value> = HashMap::new();
+            if filter.every_advert {
+                f.insert("DuplicateData", Value::from(true));
+            }
+            if filter.le_only {
+                f.insert("Transport", Value::from("le"));
+            }
+            within(CALL_LIMIT, call(conn, adapter, "org.bluez.Adapter1", "SetDiscoveryFilter", &(f,))).await?;
+            self.filter = Some(filter);
+        }
+        let on = self.scan || self.watch;
+        if on != self.discovering {
+            discovery(conn, known, on).await?;
+            self.discovering = on;
+            if !on {
+                self.filter = None;
+            }
+        }
+        Ok(())
     }
 }
 

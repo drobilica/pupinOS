@@ -306,6 +306,8 @@ fn nmcli_lines_become_access_points_and_networks() {
     assert_eq!(aps.len(), 5, "hidden ones count as access points");
     assert_eq!((aps[0].bssid.as_str(), aps[0].channel, aps[0].freq_mhz, aps[0].active), ("AA:BB:CC:DD:EE:01", 6, 2437, true));
     assert_eq!(aps[3].security, "", "open");
+    assert_eq!(nmcli::parse_aps(" :AA\\:BB:x:6:2437 MHz:65:WPA2:40 MHz\n")[0].width_mhz, 40);
+    assert!(nmcli::parse_aps(" :a:x:6:2437 MHz:65:WPA2:40 MHz:extra\n").is_empty());
     let n = nmcli::networks(&aps, &[("Cafe: Free".into(), "u1".into())]);
     let names: Vec<&str> = n.iter().map(|n| n.ssid.as_str()).collect();
     assert_eq!(names, ["home-ap", "Cafe: Free", "Corp"]);
@@ -322,7 +324,7 @@ fn fake_nmcli(tag: &str) -> (nmcli::Nmcli, PathBuf) {
     let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples/fake-nmcli");
     std::fs::write(&wrapper, format!("#!/bin/sh\nPUPIN_FAKE_NMCLI={} exec {} \"$@\"\n", d.join("state").display(), fake.display())).unwrap();
     std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    (nmcli::Nmcli(crate::tool::Tool::at(&wrapper)), d)
+    (nmcli::Nmcli::new(crate::tool::Tool::at(&wrapper)), d)
 }
 
 #[test]
@@ -331,7 +333,7 @@ fn the_nmcli_backend_reads_connects_and_forgets() {
     let s = nm.read("auto").unwrap();
     assert_eq!((s.present, s.radio, s.device.as_str(), s.connected.as_str(), s.ip.as_str()), (true, true, "wlan0", "home-ap", "192.168.1.23"));
     assert_eq!(s.aps.len(), 4);
-    assert_eq!((s.aps[1].ssid.as_str(), s.aps[1].freq_mhz, s.aps[1].security.as_str()), ("Cafe: Free", 2412, ""));
+    assert_eq!((s.aps[1].ssid.as_str(), s.aps[1].freq_mhz, s.aps[1].security.as_str(), s.aps[1].width_mhz), ("Cafe: Free", 2412, "", 20));
     let names: Vec<&str> = s.networks.iter().map(|n| n.ssid.as_str()).collect();
     assert_eq!(names, ["home-ap", "Office", "Cafe: Free"]);
     assert!(nm.connect("Office", Some("wrongpass")).unwrap_err().to_string().contains("Secrets were required"));
@@ -350,4 +352,7 @@ fn the_nmcli_backend_reads_connects_and_forgets() {
     nm.forget_all().unwrap();
     nm.set_radio(true).unwrap();
     assert!(nm.read("no").unwrap().networks.iter().all(|n| !n.saved));
+    std::fs::write(d.join("state/old"), "").unwrap();
+    let old = nm.read("no").unwrap();
+    assert!(old.aps.len() == 4 && old.aps.iter().all(|a| a.width_mhz == 0), "an nmcli without BANDWIDTH still lists");
 }

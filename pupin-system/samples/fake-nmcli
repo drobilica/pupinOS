@@ -18,7 +18,8 @@ security() { aps | while IFS='|' read -r _ s _ _ _ sec; do [ "$s" = "$1" ] && ec
 while :; do
     case $1 in
     -t | --ask) shift ;;
-    -f | -w) shift 2 ;;
+    -f) fields=$2; shift 2 ;;
+    -w) shift 2 ;;
     -g) get=$2; shift 2 ;;
     *) break ;;
     esac
@@ -38,9 +39,14 @@ case "$1 $2" in
 "device wifi")
     case $3 in
     list)
+        case $fields in *BANDWIDTH*)
+            # An nmcli too old for the field, when the test asks for one.
+            [ -e "$d/old" ] && { echo "Error: invalid field 'BANDWIDTH'." >&2; exit 2; }
+            width=":20 MHz" ;;
+        esac
         aps | while IFS='|' read -r b s ch f sig sec; do
             u=" "; [ -n "$s" ] && [ "$s" = "$active" ] && u="*"
-            printf '%s:%s:%s:%s:%s MHz:%s:%s\n' "$u" "$(esc "$b")" "$(esc "$s")" "$ch" "$f" "$sig" "${sec:---}"
+            printf '%s:%s:%s:%s:%s MHz:%s:%s%s\n' "$u" "$(esc "$b")" "$(esc "$s")" "$ch" "$f" "$sig" "${sec:---}" "$width"
         done
         ;;
     connect)

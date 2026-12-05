@@ -2,7 +2,7 @@ use super::bluez::{Bluez, Cmd, News, Reply, Task};
 use super::props::Adapter;
 use super::{BluetoothEngine, MAX_JOBS};
 use prost::Message;
-use pupin_engine::api::bluetooth::{self as api, Answer, Connect, Device, Done, Event, Get, Happened, Job, Op, Pair, Prompt, PromptKind, Reset, Scan, StopScan, State};
+use pupin_engine::api::bluetooth::{self as api, Answer, Connect, Device, Done, Event, Get, Happened, Job, Op, Pair, Prompt, PromptKind, Reset, Scan, Signal, StopScan, State, TrackerKind, Watch};
 use pupin_engine::{Engine, FailureCode};
 use std::cell::RefCell;
 use std::os::fd::RawFd;
@@ -112,7 +112,7 @@ fn a_confirm_prompt_waits_for_an_answer_and_scripts_answer_ahead() {
     let (s, _) = t.call(pair(SPEAKER, false, None)).unwrap();
     assert_eq!((s.job(), s.job_address.as_str()), (Job::Pairing, SPEAKER));
     assert_eq!(t.bz.sent(), [Cmd::Run(Task::Pair(SPEAKER.into()))]);
-    t.bz.say(News::Device(dev(SPEAKER, "Speaker", false, Some(-40))));
+    t.bz.say(News::Device { device: dev(SPEAKER, "Speaker", false, Some(-40)), heard: false });
     t.bz.say(prompt(PromptKind::Confirm, "731904"));
     let events = t.ready(Instant::now());
     assert!(matches!(&events[0], Happened::State(s) if s.prompt.as_ref().is_some_and(|p| p.code == "731904" && p.name == "Speaker")), "{events:?}");
@@ -120,7 +120,7 @@ fn a_confirm_prompt_waits_for_an_answer_and_scripts_answer_ahead() {
     assert_eq!(t.bz.sent(), [Cmd::Answer(Reply::Yes)]);
     assert_eq!(t.call(Op::Answer(Answer { accept: true, code: String::new() })).unwrap_err(), FailureCode::BadRequest, "no prompt open");
     t.bz.say(News::Done(Ok(())));
-    assert_eq!(dones(&t.ready(Instant::now())), [Done { job: Job::Pairing as i32, address: SPEAKER.into(), error: String::new() }]);
+    assert_eq!(dones(&t.ready(Instant::now())), [Done { job: Job::Pairing as i32, address: SPEAKER.into(), ..Done::default() }]);
 
     t.call(pair(SPEAKER, true, None)).unwrap();
     t.bz.sent();
@@ -180,7 +180,7 @@ fn a_scan_ends_by_itself_and_its_finds_stay_listed() {
     let mut t = engine();
     let t0 = Instant::now();
     t.call(Op::Scan(Scan { seconds: 5 })).unwrap();
-    t.bz.say(News::Device(dev(SPEAKER, "Speaker", false, Some(-60))));
+    t.bz.say(News::Device { device: dev(SPEAKER, "Speaker", false, Some(-60)), heard: false });
     t.ready(t0);
     t.bz.say(News::Removed(SPEAKER.into()));
     let events = t.ready(t0 + Duration::from_secs(6));
@@ -199,20 +199,20 @@ fn a_scan_ends_by_itself_and_its_finds_stay_listed() {
 fn signal_changes_are_coalesced_but_connections_go_out_at_once() {
     let mut t = engine();
     let t0 = Instant::now();
-    t.bz.say(News::Device(dev(BUDS, "Earbuds", true, Some(-40))));
+    t.bz.say(News::Device { device: dev(BUDS, "Earbuds", true, Some(-40)), heard: false });
     assert!(t.ready(t0).is_empty());
     assert_eq!(t.e.deadline(), Some(t0 + Duration::from_secs(1)));
     assert!(matches!(&t.ready(t0 + Duration::from_secs(1))[..], [Happened::State(_)]));
     let mut off = dev(BUDS, "Earbuds", true, Some(-40));
     off.connected = false;
-    t.bz.say(News::Device(off));
+    t.bz.say(News::Device { device: off, heard: false });
     assert!(matches!(&t.ready(t0 + Duration::from_secs(1))[..], [Happened::State(s)] if !s.devices[0].connected));
 }
 
 #[test]
 fn reset_forgets_paired_devices_only_and_a_lost_link_fails_the_jobs() {
     let mut t = engine();
-    t.bz.say(News::Device(dev(SPEAKER, "Speaker", false, None)));
+    t.bz.say(News::Device { device: dev(SPEAKER, "Speaker", false, None), heard: false });
     t.ready(Instant::now());
     t.call(Op::Reset(Reset {})).unwrap();
     assert_eq!(t.bz.sent(), [Cmd::Run(Task::Reset)]);
@@ -230,7 +230,7 @@ fn reset_forgets_paired_devices_only_and_a_lost_link_fails_the_jobs() {
 fn a_forgotten_device_that_stays_listed_is_no_longer_paired() {
     let mut t = engine();
     t.call(Op::Scan(Scan { seconds: 5 })).unwrap();
-    t.bz.say(News::Device(dev(BUDS, "Earbuds", true, Some(-40))));
+    t.bz.say(News::Device { device: dev(BUDS, "Earbuds", true, Some(-40)), heard: false });
     t.ready(Instant::now());
     t.bz.say(News::Removed(BUDS.into()));
     t.ready(Instant::now());
@@ -262,4 +262,94 @@ fn a_lost_link_ends_a_scan_and_a_first_read_with_the_error() {
     bz.say(News::Lost("no bus".into()));
     let done = dones(&decode(&e.ready(Instant::now())));
     assert_eq!(done.iter().map(|d| d.job()).collect::<Vec<_>>(), [Job::Scanning, Job::Reading], "a scan asked for before the first read is not refused");
+}
+
+const TAG: &str = "7A:1C:00:00:00:01";
+const TAG_LATER: &str = "7A:1C:00:00:00:02";
+
+fn airtag(address: &str, rssi: i32) -> Device {
+    Device { address: address.into(), rssi: Some(rssi), tracker: TrackerKind::AirTag as i32, separated: Some(true), random_address: true, ..Device::default() }
+}
+
+fn watch(seconds: u32, locate: &str) -> Op {
+    Op::Watch(Watch { seconds, locate: locate.into() })
+}
+
+fn trackers(events: &[Happened]) -> Vec<String> {
+    events.iter().filter_map(|h| if let Happened::Tracker(t) = h { Some(t.address.clone()) } else { None }).collect()
+}
+
+fn signals(events: &[Happened]) -> Vec<Signal> {
+    events.iter().filter_map(|h| if let Happened::Signal(s) = h { Some(s.clone()) } else { None }).collect()
+}
+
+#[test]
+fn a_watch_lists_trackers_extends_and_ends_by_itself() {
+    let mut t = engine();
+    let t0 = Instant::now();
+    let (s, _) = t.call(watch(0, "")).unwrap();
+    assert_eq!((s.watch_secs_left, t.bz.sent()), (60, vec![Cmd::Watch(true)]));
+    let (s, _) = t.call(watch(30, "")).unwrap();
+    assert_eq!((s.watch_secs_left, t.bz.sent()), (60, vec![]), "a shorter watch joins the running one");
+    t.call(watch(90, "")).unwrap();
+    assert!(t.e.deadline().unwrap() > t0 + Duration::from_secs(89), "a longer one extends it");
+    t.bz.say(News::Device { device: airtag(TAG, -60), heard: true });
+    assert_eq!(trackers(&t.ready(t0)), [TAG], "a new tracker is news");
+    t.bz.say(News::Device { device: airtag(TAG, -58), heard: true });
+    t.bz.say(News::Device { device: airtag(SPEAKER, -40), heard: true });
+    assert_eq!(trackers(&t.ready(t0 + Duration::from_secs(2))), [SPEAKER], "one heard again is not");
+    t.bz.say(News::Device { device: airtag("7A:1C:00:00:00:09", -50), heard: false });
+    t.ready(t0 + Duration::from_secs(3));
+    assert_eq!(t.e.state().trackers.len(), 2, "BlueZ's cache alone is no advert");
+    let done = dones(&t.ready(t0 + Duration::from_secs(91)));
+    assert_eq!((done[0].job(), done[0].error.as_str(), done[0].trackers.len()), (Job::Watching, "", 2));
+    assert_eq!(t.bz.sent(), [Cmd::Watch(false)]);
+    assert!(!t.e.busy());
+    assert_eq!(t.call(Op::Get(Get {})).unwrap().0.trackers.len(), 2, "the trackers stay while the host lives");
+}
+
+#[test]
+fn locating_sends_signal_readings_at_most_four_a_second_and_follows_a_new_address() {
+    let mut t = engine();
+    let t0 = Instant::now();
+    t.call(watch(60, TAG)).unwrap();
+    t.bz.say(News::Device { device: airtag(TAG, -60), heard: true });
+    let first = signals(&t.ready(t0));
+    assert_eq!(first, [Signal { id: TAG.into(), address: TAG.into(), rssi: -60 }]);
+    t.bz.say(News::Device { device: airtag(TAG, -55), heard: true });
+    assert!(signals(&t.ready(t0 + Duration::from_millis(100))).is_empty());
+    t.bz.say(News::Device { device: airtag(TAG, -50), heard: true });
+    assert_eq!(signals(&t.ready(t0 + Duration::from_millis(300)))[0].rssi, -50);
+    t.bz.say(News::Device { device: airtag(TAG_LATER, -57), heard: true });
+    let later = signals(&t.ready(t0 + Duration::from_secs(40)));
+    assert_eq!(later, [Signal { id: TAG.into(), address: TAG_LATER.into(), rssi: -57 }], "the tag changed its address");
+    t.bz.say(News::Device { device: dev(SPEAKER, "Speaker", false, Some(-40)), heard: true });
+    assert!(signals(&t.ready(t0 + Duration::from_secs(41))).is_empty());
+}
+
+#[test]
+fn scans_and_watches_share_discovery_and_end_together() {
+    let mut t = engine();
+    t.call(watch(60, "")).unwrap();
+    t.call(Op::Scan(Scan { seconds: 10 })).unwrap();
+    assert_eq!(t.bz.sent(), [Cmd::Watch(true), Cmd::Scan(true)]);
+    let (s, events) = t.call(Op::StopScan(StopScan {})).unwrap();
+    assert_eq!(dones(&events).iter().map(Done::job).collect::<Vec<_>>(), [Job::Scanning, Job::Watching]);
+    assert_eq!((s.scanning, s.watch_secs_left), (false, 0));
+    assert_eq!(t.bz.sent(), [Cmd::Scan(false), Cmd::Watch(false)]);
+
+    t.call(watch(60, "")).unwrap();
+    let (_, events) = t.call(pair(SPEAKER, true, None)).unwrap();
+    assert_eq!(dones(&events)[0].error, "ended for a pairing or connect");
+    assert_eq!(t.call(watch(60, "")).unwrap_err(), FailureCode::Busy, "not while pairing");
+    t.bz.say(News::Done(Ok(())));
+    t.ready(Instant::now());
+
+    t.call(watch(60, "")).unwrap();
+    t.bz.say(News::ScanFailed("org.bluez.Error.NotReady".into()));
+    assert_eq!(dones(&t.ready(Instant::now()))[0].error, "org.bluez.Error.NotReady");
+    t.call(watch(60, "")).unwrap();
+    t.bz.say(News::Adapter(adapter(false)));
+    assert_eq!(dones(&t.ready(Instant::now()))[0].error, "Bluetooth is off");
+    assert_eq!(t.call(watch(60, "")).unwrap_err(), FailureCode::BadRequest);
 }

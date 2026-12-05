@@ -4,7 +4,6 @@
 mod bluetooth;
 mod display;
 mod jobs;
-mod wake;
 mod power;
 mod rtnetlink;
 mod screen;
@@ -80,6 +79,7 @@ fn main() {
     let socket_activated = !from_systemd.is_empty();
     let engines = engines(&o);
     let mut host = Host::new();
+    host.stop_on_signals().unwrap_or_else(|e| fail(&e.to_string()));
     if socket_activated {
         host.exit_when_idle(IDLE_EXIT);
     }

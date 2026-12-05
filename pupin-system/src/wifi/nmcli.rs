@@ -4,11 +4,15 @@
 use crate::tool::Tool;
 use pupin_engine::api::wifi::{Ap, Network, State};
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 const WAIT: Duration = Duration::from_secs(15);
 const CONNECT_WAIT: &str = "40";
 const CONNECT_LIMIT: Duration = Duration::from_secs(50);
+const AP_FIELDS: &str = "IN-USE,BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY,BANDWIDTH";
+/// For an nmcli without BANDWIDTH.
+const OLD_AP_FIELDS: &str = "IN-USE,BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY";
 
 pub trait Backend: Send {
     /// The device, the radio and what is in range; `rescan` is nmcli's: yes, no or auto.
@@ -23,17 +27,40 @@ pub trait Backend: Send {
 }
 
 /// `nmcli` from PATH, or `$PUPIN_NMCLI` (a fake, in tests).
-pub struct Nmcli(pub Tool);
+pub struct Nmcli {
+    tool: Tool,
+    /// Set once nmcli refuses BANDWIDTH.
+    without_width: AtomicBool,
+}
 
 impl Default for Nmcli {
     fn default() -> Self {
-        Nmcli(Tool::find("PUPIN_NMCLI", "nmcli"))
+        Nmcli::new(Tool::find("PUPIN_NMCLI", "nmcli"))
     }
 }
 
 impl Nmcli {
+    pub fn new(tool: Tool) -> Self {
+        Nmcli { tool, without_width: AtomicBool::new(false) }
+    }
+
     fn run(&self, args: &[&str]) -> io::Result<String> {
-        self.0.run(args, WAIT)
+        self.tool.run(args, WAIT)
+    }
+
+    /// The access points; without their widths on an nmcli that has no BANDWIDTH.
+    fn aps(&self, device: &str, rescan: &str) -> io::Result<String> {
+        let list = |fields| self.run(&["-t", "-f", fields, "device", "wifi", "list", "ifname", device, "--rescan", rescan]);
+        if self.without_width.load(Ordering::Relaxed) {
+            return list(OLD_AP_FIELDS);
+        }
+        match list(AP_FIELDS) {
+            Err(e) if e.to_string().contains("invalid field") => {
+                self.without_width.store(true, Ordering::Relaxed);
+                list(OLD_AP_FIELDS)
+            }
+            r => r,
+        }
     }
 
     fn device(&self) -> io::Result<Option<(String, String)>> {
@@ -58,8 +85,7 @@ impl Backend for Nmcli {
             return Ok(s);
         }
         let saved = self.saved()?;
-        let list = |rescan| self.run(&["-t", "-f", "IN-USE,BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", &s.device, "--rescan", rescan]);
-        let list = if rescan == "yes" { list("yes").or_else(|_| list("no"))? } else { list(rescan)? };
+        let list = if rescan == "yes" { self.aps(&s.device, "yes").or_else(|_| self.aps(&s.device, "no"))? } else { self.aps(&s.device, rescan)? };
         s.aps = parse_aps(&list);
         s.networks = networks(&s.aps, &saved);
         s.connected = s.networks.iter().find(|n| n.active).map(|n| n.ssid.clone()).unwrap_or_default();
@@ -79,11 +105,11 @@ impl Backend for Nmcli {
         let saved: Vec<String> = self.saved()?.into_iter().filter(|(s, _)| s == ssid).map(|(_, u)| u).collect();
         let connect = ["--ask", "-w", CONNECT_WAIT, "device", "wifi", "connect", ssid, "ifname", &dev];
         match (saved.first(), password) {
-            (Some(uuid), None) => self.0.run(&["-w", CONNECT_WAIT, "connection", "up", "uuid", uuid, "ifname", &dev], CONNECT_LIMIT),
-            (None, None) => self.0.run(&connect[1..], CONNECT_LIMIT),
+            (Some(uuid), None) => self.tool.run(&["-w", CONNECT_WAIT, "connection", "up", "uuid", uuid, "ifname", &dev], CONNECT_LIMIT),
+            (None, None) => self.tool.run(&connect[1..], CONNECT_LIMIT),
             (_, Some(pw)) => {
                 saved.iter().try_for_each(|u| self.run(&["connection", "delete", "uuid", u]).map(drop))?;
-                self.0.feed(&connect, CONNECT_LIMIT, format!("{pw}\n").as_bytes())
+                self.tool.feed(&connect, CONNECT_LIMIT, format!("{pw}\n").as_bytes())
             }
         }
         .map(drop)
@@ -112,12 +138,15 @@ pub fn terse(line: &str) -> Vec<String> {
     out
 }
 
-/// `IN-USE,BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY` lines, one access point each.
+/// [`AP_FIELDS`] or [`OLD_AP_FIELDS`] lines, one access point each.
 pub fn parse_aps(list: &str) -> Vec<Ap> {
     list.lines()
         .filter_map(|line| {
             let f = terse(line);
-            let [used, bssid, ssid, chan, freq, signal, security] = f.as_slice() else { return None };
+            let [used, bssid, ssid, chan, freq, signal, security, width @ ..] = f.as_slice() else { return None };
+            if width.len() > 1 {
+                return None;
+            }
             let number = |s: &str| s.split_whitespace().next().and_then(|n| n.parse().ok()).unwrap_or(0);
             Some(Ap {
                 bssid: bssid.clone(),
@@ -127,6 +156,7 @@ pub fn parse_aps(list: &str) -> Vec<Ap> {
                 signal: number(signal),
                 security: if security.trim() == "--" { String::new() } else { security.trim().to_string() },
                 active: used.trim() == "*",
+                width_mhz: width.first().map_or(0, |w| number(w)),
             })
         })
         .collect()

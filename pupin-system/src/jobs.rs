@@ -1,7 +1,7 @@
 //! One worker thread for an engine's slow work (a Wi-Fi connect takes up to 40 s), so the
 //! host's loop never waits on it.
 
-use crate::wake::Wake;
+use pupin_engine::Wake;
 use std::io;
 use std::os::fd::{AsRawFd, RawFd};
 use std::sync::mpsc;
