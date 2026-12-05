@@ -29,8 +29,10 @@ The same loop on every machine and in every pupin repo (pupinOS, pupinUI, pupinR
    starting apps on the test device needs no confirmation: it is a dev device.
 4. **Independent review, once per feature.** When a feature is complete, one fresh subagent
    on the Fable model reviews the whole feature (`git diff` from where it started, uncommitted
-   work included) for correctness, code best practices and whether the task is actually done.
-   Give it the goal and the diff, not your reasoning. Fix what is real and rerun the tests.
+   work included) for correctness, code best practices, maintainability (structure and names
+   that read clearly without comments, so someone new ramps up quickly) and whether the task
+   is actually done. Give it the goal and the diff, not your reasoning. Fix what is real and
+   rerun the tests.
    Small fixes, docs and follow-ups to a reviewed feature get no review of their own.
 5. **Push.** When 2-4 pass, commit and push to `main` without asking, then report the commit
    hash and what changed. Do not push failing, unverified or experimental work.
