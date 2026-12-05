@@ -1,0 +1,8 @@
+[Unit]
+Description=Restart adbd when it hangs after a USB reset
+PartOf=adbd.service
+After=adbd.service
+
+[Service]
+ExecStart=/usr/lib/pupinos/usb-debugging gadget watch
+Restart=on-failure

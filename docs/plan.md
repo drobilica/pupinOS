@@ -322,9 +322,13 @@ nmcli with polkit for its own user, and Wi-Fi idle-off; pupinUI is their client)
 Open in pupinUI: "Erase everything"; the Cap check (I2C address unknown, `/dev/i2c-1`
 root-only).
 
-Open: after the PC resets the USB device, adbd logs `UsbFfsConnection being destroyed` and
-never opens a new connection; ADB stays offline until USB debugging is switched off and on
-(seen twice on 2026-12-05).
+Fixed 2026-12-05: adbd 34 hung after every USB reset (`FUNCTIONFS_DISABLE`): its StopWorker
+waits for `pthread_kill` to return ESRCH, which glibc never does for an exited thread, so it
+spun at 10 wakeups/s with ADB offline. `adbd-recover.service` (`usb-debugging gadget watch`,
+part of adbd) restarts adbd when no new connection follows within 3 s; ten resets in a row
+all recovered in about 7 s, and the watcher costs no wakeups and about 3.5 MB. The real fix
+is one line in adbd (a Debian bug report is the owner's call). Not tried yet: unplugging the
+cable, and booting without it.
 
 **Next: clean reflash** (parked 2026-12-04, to be done on another computer)
 

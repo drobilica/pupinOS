@@ -45,13 +45,25 @@ gadget_reset() {
     rmdir "$G/configs/c.1/strings/0x409" "$G/configs/c.1" "$G/functions/ffs.adb" "$G/strings/0x409" "$G" 2>/dev/null || true
 }
 
+# adbd 34 hangs after FUNCTIONFS_DISABLE on glibc (StopWorker waits for ESRCH): restart it.
+gadget_watch() {
+    journalctl -u adbd.service -f -n 0 -o cat | while IFS= read -r line; do
+        case $line in *"UsbFfsConnection being destroyed"*)
+            sleep 3
+            last=$(journalctl -u adbd.service -n 20 -o cat | grep -o 'UsbFfsConnection [a-z ]*' | tail -n 1)
+            [ "$last" = "UsbFfsConnection constructed" ] || systemctl --no-block restart adbd.service ;;
+        esac
+    done
+}
+
 case ${1:-} in
     gadget)
         case ${2:-} in
             setup) gadget_setup ;;
             activate) gadget_activate ;;
             reset) gadget_reset ;;
-            *) die "usage: usb-debugging gadget setup|activate|reset" ;;
+            watch) gadget_watch ;;
+            *) die "usage: usb-debugging gadget setup|activate|reset|watch" ;;
         esac ;;
     enable) systemctl enable --now adbd.socket adbd.service ;;
     disable) systemctl disable --now adbd.service adbd.socket ;;

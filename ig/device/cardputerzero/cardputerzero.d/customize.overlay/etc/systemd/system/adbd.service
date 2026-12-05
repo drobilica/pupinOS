@@ -1,6 +1,7 @@
 [Unit]
 Description=Android Debug Bridge over USB
 Requires=adbd.socket
+Wants=adbd-recover.service
 After=adbd.socket sys-kernel-config.mount
 Wants=sys-kernel-config.mount
 
