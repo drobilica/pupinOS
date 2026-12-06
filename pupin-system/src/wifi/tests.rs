@@ -277,10 +277,8 @@ fn a_wake_inside_the_traffic_look_starts_the_count_again() {
 #[test]
 fn a_failed_read_says_why() {
     let mut t = engine("failed-read");
-    t.nm.nm().calls.clear();
-    t.e.jobs.push(super::Task::Read("no"));
-    t.e.queue.push_back((Job::Reading, String::new()));
     t.nm.nm().fail_read = true;
+    t.call(Op::Get(Get {})).unwrap();
     let done = dones(&t.settle(Instant::now()));
     assert_eq!(done[0].error, "NetworkManager is not running");
 }
