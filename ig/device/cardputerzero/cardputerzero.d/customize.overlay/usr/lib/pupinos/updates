@@ -9,7 +9,10 @@ busy() { case $(systemctl is-active "$UNIT" 2>/dev/null) in active | activating 
 
 ui_version() { dpkg-query -W -f='${Version}' pupinui 2>/dev/null || true; }
 
-pending() { apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Inst ' || true; }
+pending() {
+    plan=$(apt-get -s -o Debug::NoLocking=1 dist-upgrade) || return 1
+    printf '%s\n' "$plan" | awk '/^Inst / { count++ } END { print count + 0 }'
+}
 
 kernel() { dpkg-query -W -f='${Package} ${Version}\n' 'linux-image-*' pupinos-kernel-zero 'pupinos-hw-zero-*' 2>/dev/null || true; }
 
@@ -17,7 +20,11 @@ result() { printf 'state=%s\ncount=%s\nreboot=%s\nui=%s\n' "$1" "$2" "$3" "$4" >
 
 run() {
     if [ "$1" = check ]; then
-        if apt-get $LOCK update; then result checked "$(pending)" no no; else result failed 0 no no; fi
+        if apt-get $LOCK -o APT::Update::Error-Mode=any update && count=$(pending); then
+            result checked "$count" no no
+        else
+            result failed 0 no no
+        fi
         return
     fi
     before=$(ui_version)
@@ -25,9 +32,14 @@ run() {
     if apt-get $LOCK -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade; then
         ui=no; [ "$(ui_version)" = "$before" ] || ui=yes
         reboot=no; [ "$(kernel)" = "$kbefore" ] || reboot=yes
-        result installed "$(pending)" "$reboot" "$ui"
+        if count=$(pending); then
+            result installed "$count" "$reboot" "$ui"
+        else
+            result failed 0 "$reboot" "$ui"
+        fi
     else
-        result failed "$(pending)" no no
+        count=$(pending) || count=0
+        result failed "$count" no no
     fi
 }
 
