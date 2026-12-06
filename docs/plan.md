@@ -332,7 +332,18 @@ all recovered in about 7 s, and the watcher costs no wakeups and about 3.5 MB. T
 is one line in adbd (a Debian bug report is the owner's call). Not tried yet: unplugging the
 cable, and booting without it.
 
-**Next: clean reflash** (parked 2026-12-04, to be done on another computer)
+**Clean reflash and release checks**
+
+On 2026-12-06 the CI image was written with Imager 2.1.0-rc3 using defaults and verified byte for
+byte. First boot grew the root filesystem to the full card and reached Home. The published
+launcher needed the USB debugging helper alias added in `7c0b475`. After the alias was applied,
+USB approval worked and port 5555 had no listener. The local pupinUI 0.5.0 package upgraded 0.4.1,
+preserved its rollback copy and ran all five tool apps. The launcher selected its previous
+executable after three failures in a fixture on the device.
+
+On that boot, systemd reported 2.847 s in the kernel and 7.527 s in userspace. The pupinUI service
+started at 6.977 s in the monotonic journal. The customized Imager flow and first public release
+remain open.
 
 1. Image: push a tag `zero-2026.12.1`; its release has the `.img.zst`, `.sha256` and
    `imager.json`, served at `drobilica.com/apt/imager.json` within the hour.
