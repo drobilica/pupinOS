@@ -1,8 +1,7 @@
 //! Device access: the framebuffer and its change signals, the virtual keyboard, the activity
 //! LED, and systemd's socket and file-descriptor-store handover.
 
-use megalink_proto::FRAME_BYTES;
-use pupin_gfx::Key;
+use megalink_server::{Screen as ScreenBackend, Keyboard as KeyboardBackend, chord::{SHIFT, CTRL, ALT, TAB}};
 use pupin_gfx::input::{REMOTE_KEYBOARD, map_key};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
@@ -15,7 +14,6 @@ const LED: &str = "/sys/class/leds/ACT";
 
 pub struct Screen {
     fb: File,
-    pub buf: Vec<u8>,
     transfers: Option<File>,
     last_transfers: u64,
     inotify: Option<OwnedFd>,
@@ -25,13 +23,9 @@ impl Screen {
     pub fn open() -> io::Result<Screen> {
         let fb = File::open(FB)?;
         let transfers = File::open(TRANSFERS).ok();
-        let mut s = Screen { fb, buf: vec![0; FRAME_BYTES], transfers, last_transfers: 0, inotify: None };
+        let mut s = Screen { fb, transfers, last_transfers: 0, inotify: None };
         s.last_transfers = s.transfers();
         Ok(s)
-    }
-
-    pub fn read(&mut self) -> io::Result<()> {
-        self.fb.read_exact_at(&mut self.buf, 0)
     }
 
     fn transfers(&self) -> u64 {
@@ -41,9 +35,16 @@ impl Screen {
         std::str::from_utf8(&b[..n]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
     }
 
+}
+
+impl ScreenBackend for Screen {
+    fn read(&mut self, frame: &mut [u8]) -> io::Result<()> {
+        self.fb.read_exact_at(frame, 0)
+    }
+
     /// True when the panel was sent something since the last call: the fallback for apps
     /// that draw through mmap, which inotify does not see.
-    pub fn transfers_moved(&mut self) -> bool {
+    fn transfers_moved(&mut self) -> bool {
         let t = self.transfers();
         let moved = t != self.last_transfers;
         self.last_transfers = t;
@@ -51,7 +52,7 @@ impl Screen {
     }
 
     /// inotify IN_MODIFY on the framebuffer: one event per write() by an app.
-    pub fn watch(&mut self, on: bool) {
+    fn watch(&mut self, on: bool) {
         if !on {
             self.inotify = None;
             return;
@@ -72,12 +73,12 @@ impl Screen {
         }
     }
 
-    pub fn inotify_fd(&self) -> Option<RawFd> {
+    fn inotify_fd(&self) -> Option<RawFd> {
         self.inotify.as_ref().map(|f| f.as_raw_fd())
     }
 
     /// Empties the inotify queue; true when it held an event.
-    pub fn drain(&mut self) -> bool {
+    fn drain(&mut self) -> bool {
         let Some(fd) = &self.inotify else { return false };
         let mut b = [0u8; 4096];
         let mut any = false;
@@ -95,41 +96,6 @@ impl Screen {
 pub fn led(on: bool) {
     let _ = std::fs::write(format!("{LED}/trigger"), "none");
     let _ = std::fs::write(format!("{LED}/brightness"), if on { "1" } else { "0" });
-}
-
-/// Evdev code and modifiers that make the device keyboard produce `k`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Chord {
-    pub code: u16,
-    pub shift: bool,
-    pub ctrl: bool,
-    pub alt: bool,
-}
-
-impl Chord {
-    /// The modifier codes this chord holds.
-    pub fn mods(&self) -> impl Iterator<Item = u16> {
-        [(self.shift, SHIFT), (self.ctrl, CTRL), (self.alt, ALT)].into_iter().filter(|m| m.0).map(|m| m.1)
-    }
-}
-
-const SHIFT: u16 = 42;
-const CTRL: u16 = 29;
-const ALT: u16 = 56;
-const TAB: u16 = 15;
-
-pub fn chord(k: Key) -> Option<Chord> {
-    let find = |want: Key| {
-        (0..2).flat_map(|s| (1u16..256).map(move |c| (c, s == 1))).find(|&(c, shift)| map_key(c, shift) == Some(want))
-    };
-    let plain = |code, shift| Some(Chord { code, shift, ctrl: false, alt: false });
-    match k {
-        Key::Tab => plain(TAB, false),
-        Key::Lock => None,
-        Key::Ctrl(c) => find(Key::Char(c)).map(|(code, shift)| Chord { code, shift, ctrl: true, alt: false }),
-        Key::Alt(c) => find(Key::Char(c)).map(|(code, shift)| Chord { code, shift, ctrl: false, alt: true }),
-        k => find(k).and_then(|(code, shift)| plain(code, shift)),
-    }
 }
 
 pub struct Keyboard {
@@ -179,17 +145,19 @@ impl Keyboard {
         self.dev.write_all(&ev)
     }
 
-    pub fn set(&mut self, code: u16, down: bool) -> io::Result<()> {
-        self.emit(1, code, down as i32)?;
-        self.emit(0, 0, 0)
-    }
-
     /// Lets go of every key, in case the last run stopped while one was held.
     pub fn release_all(&mut self) {
         for code in [SHIFT, CTRL, ALT, TAB].into_iter().chain(1u16..256) {
             let _ = self.emit(1, code, 0);
         }
         let _ = self.emit(0, 0, 0);
+    }
+}
+
+impl KeyboardBackend for Keyboard {
+    fn set(&mut self, code: u16, down: bool) -> io::Result<()> {
+        self.emit(1, code, down as i32)?;
+        self.emit(0, 0, 0)
     }
 }
 
@@ -270,24 +238,4 @@ pub fn fd_store(fd: RawFd, name: &str) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_key_the_device_makes_has_a_chord_that_makes_it_again() {
-        for shift in [false, true] {
-            for code in 1u16..256 {
-                let Some(k) = map_key(code, shift) else { continue };
-                let c = chord(k).unwrap_or_else(|| panic!("{k:?}"));
-                assert_eq!(map_key(c.code, c.shift), Some(k), "{k:?} from {code}/{shift}");
-            }
-        }
-        assert_eq!(chord(Key::Tab).unwrap().code, TAB);
-        let c = chord(Key::Ctrl('c')).unwrap();
-        assert!(c.ctrl && !c.alt && map_key(c.code, c.shift) == Some(Key::Char('c')));
-        assert_eq!(chord(Key::Lock), None);
-    }
 }

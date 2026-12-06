@@ -7,14 +7,10 @@ description = "megaLink device service for pupinOS: screen mirror, keys and app 
 repository = "https://github.com/drobilica/pupinOS"
 
 [dependencies]
-megalink-proto = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.10.0" }
-pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.10.0", default-features = false }
-pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.10.0" }
+megalink-server = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.18.0" }
+pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.18.0", default-features = false }
+pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.18.0" }
 libc = "0.2"
-
-[dev-dependencies]
-pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.10.0", features = ["test-engine"] }
-prost = "0.14"
 
 [profile.release]
 lto = true
