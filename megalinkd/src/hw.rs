@@ -1,7 +1,10 @@
 //! Device access: the framebuffer and its change signals, the virtual keyboard, the activity
 //! LED, and systemd's socket and file-descriptor-store handover.
 
-use megalink_server::{Screen as ScreenBackend, Keyboard as KeyboardBackend, chord::{SHIFT, CTRL, ALT, TAB}};
+use megalink_server::{
+    Keyboard as KeyboardBackend, Screen as ScreenBackend,
+    chord::{ALT, CTRL, SHIFT, TAB},
+};
 use pupin_gfx::input::{REMOTE_KEYBOARD, map_key};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
@@ -17,13 +20,23 @@ pub struct Screen {
     transfers: Option<File>,
     last_transfers: u64,
     inotify: Option<OwnedFd>,
+    backlight: Option<File>,
 }
 
 impl Screen {
     pub fn open() -> io::Result<Screen> {
         let fb = File::open(FB)?;
         let transfers = File::open(TRANSFERS).ok();
-        let mut s = Screen { fb, transfers, last_transfers: 0, inotify: None };
+        let backlight = pupin_gfx::sysfs::class("backlight")
+            .into_iter()
+            .find_map(|path| File::open(path.join("brightness")).ok());
+        let mut s = Screen {
+            fb,
+            transfers,
+            last_transfers: 0,
+            inotify: None,
+            backlight,
+        };
         s.last_transfers = s.transfers();
         Ok(s)
     }
@@ -32,14 +45,33 @@ impl Screen {
         let Some(f) = &self.transfers else { return 0 };
         let mut b = [0u8; 24];
         let n = f.read_at(&mut b, 0).unwrap_or(0);
-        std::str::from_utf8(&b[..n]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+        std::str::from_utf8(&b[..n])
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0)
     }
-
 }
 
 impl ScreenBackend for Screen {
+    fn awake(&self) -> bool {
+        let Some(file) = &self.backlight else {
+            return true;
+        };
+        let mut bytes = [0; 24];
+        let count = file.read_at(&mut bytes, 0).unwrap_or(0);
+        std::str::from_utf8(&bytes[..count])
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            != Some(0)
+    }
+
     fn read(&mut self, frame: &mut [u8]) -> io::Result<()> {
-        self.fb.read_exact_at(frame, 0)
+        if let Ok(_guard) = pupin_gfx::screen_privacy::read_guard() {
+            self.fb.read_exact_at(frame, 0)
+        } else {
+            frame.fill(0);
+            Ok(())
+        }
     }
 
     /// True when the panel was sent something since the last call: the fallback for apps
@@ -68,7 +100,9 @@ impl ScreenBackend for Screen {
         // SAFETY: fd is the inotify descriptor just created.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         // SAFETY: a NUL-terminated path and a valid inotify descriptor.
-        if unsafe { libc::inotify_add_watch(fd.as_raw_fd(), c"/dev/fb0".as_ptr(), libc::IN_MODIFY) } >= 0 {
+        if unsafe { libc::inotify_add_watch(fd.as_raw_fd(), c"/dev/fb0".as_ptr(), libc::IN_MODIFY) }
+            >= 0
+        {
             self.inotify = Some(fd);
         }
     }
@@ -79,7 +113,9 @@ impl ScreenBackend for Screen {
 
     /// Empties the inotify queue; true when it held an event.
     fn drain(&mut self) -> bool {
-        let Some(fd) = &self.inotify else { return false };
+        let Some(fd) = &self.inotify else {
+            return false;
+        };
         let mut b = [0u8; 4096];
         let mut any = false;
         loop {
@@ -111,15 +147,31 @@ impl Keyboard {
     /// The keyboard kept in systemd's fd store from an earlier run, or a new one.
     pub fn adopt_or_create(stored: Option<OwnedFd>) -> io::Result<(Keyboard, bool)> {
         if let Some(fd) = stored {
-            return Ok((Keyboard { dev: File::from(fd) }, false));
+            return Ok((
+                Keyboard {
+                    dev: File::from(fd),
+                },
+                false,
+            ));
         }
-        let dev = OpenOptions::new().write(true).custom_flags_cloexec().open("/dev/uinput")?;
+        let dev = OpenOptions::new()
+            .write(true)
+            .custom_flags_cloexec()
+            .open("/dev/uinput")?;
         let fd = dev.as_raw_fd();
-        let ok = |r: libc::c_int| if r < 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
+        let ok = |r: libc::c_int| {
+            if r < 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        };
         // SAFETY: uinput ioctls on a descriptor we own; the setup struct is 92 bytes as the ioctl encodes.
         unsafe {
             ok(libc::ioctl(fd, UI_SET_EVBIT, 1 as libc::c_int))?;
-            for code in [SHIFT, CTRL, ALT, TAB].into_iter().chain((1u16..256).filter(|&c| map_key(c, false).is_some() || map_key(c, true).is_some())) {
+            for code in [SHIFT, CTRL, ALT, TAB].into_iter().chain(
+                (1u16..256).filter(|&c| map_key(c, false).is_some() || map_key(c, true).is_some()),
+            ) {
                 ok(libc::ioctl(fd, UI_SET_KEYBIT, code as libc::c_int))?;
             }
             let mut setup = [0u8; 92];
@@ -174,12 +226,22 @@ impl CloexecExt for OpenOptions {
 
 /// Descriptors systemd passed in (sockets and the fd store), by name.
 pub fn listen_fds() -> Vec<(String, OwnedFd)> {
-    let mine = std::env::var("LISTEN_PID").ok().and_then(|p| p.parse::<u32>().ok()) == Some(std::process::id());
-    let n: i32 = std::env::var("LISTEN_FDS").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let mine = std::env::var("LISTEN_PID")
+        .ok()
+        .and_then(|p| p.parse::<u32>().ok())
+        == Some(std::process::id());
+    let n: i32 = std::env::var("LISTEN_FDS")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
     if !mine || n <= 0 {
         return Vec::new();
     }
-    let names: Vec<String> = std::env::var("LISTEN_FDNAMES").unwrap_or_default().split(':').map(String::from).collect();
+    let names: Vec<String> = std::env::var("LISTEN_FDNAMES")
+        .unwrap_or_default()
+        .split(':')
+        .map(String::from)
+        .collect();
     (0..n)
         .map(|i| {
             // SAFETY: systemd hands us fds 3..3+n, which nothing else in the process owns.
@@ -215,7 +277,10 @@ pub fn fd_store(fd: RawFd, name: &str) -> io::Result<()> {
         addr.sun_path[0] = 0;
     }
     let addr_len = (std::mem::size_of::<libc::sa_family_t>() + p.len()) as libc::socklen_t;
-    let mut iov = libc::iovec { iov_base: msg.as_ptr() as *mut _, iov_len: msg.len() };
+    let mut iov = libc::iovec {
+        iov_base: msg.as_ptr() as *mut _,
+        iov_len: msg.len(),
+    };
     // SAFETY: CMSG_SPACE is a pure size computation.
     let space = unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as u32) } as usize;
     let mut cbuf = vec![0u8; space];

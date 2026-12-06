@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    systemctl disable --now megalinkd.socket megalinkd.service >/dev/null 2>&1 || true
+    systemctl disable --now megalinkd.socket megalink-wifi.socket megalinkd.service >/dev/null 2>&1 || true
+    systemctl stop megalink-pair.socket >/dev/null 2>&1 || true
     systemctl clean --what=fdstore megalinkd.service >/dev/null 2>&1 || true
 fi

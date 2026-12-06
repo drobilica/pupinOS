@@ -2,6 +2,7 @@
 set -e
 if [ "$1" = configure ]; then
     systemd-sysusers megalink.conf >/dev/null 2>&1 || systemd-sysusers
+    systemd-tmpfiles --create pupin-megalink.conf
     modprobe uinput 2>/dev/null || true
     udevadm control --reload 2>/dev/null || true
     udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true

@@ -1,20 +1,66 @@
 #!/bin/sh
 set -eu
+
+is_enabled() {
+    systemctl is-enabled --quiet "$1" && echo on || echo off
+}
+
+wifi_active() {
+    systemctl is-active --quiet megalink-wifi.socket && systemctl is-active --quiet megalink-pair.socket
+}
+
+configure() {
+    usb=$1
+    wifi=$2
+    systemctl stop megalinkd.socket megalink-wifi.socket megalink-pair.socket megalinkd.service || return
+    set --
+    if [ "$usb" = on ]; then
+        systemctl enable megalinkd.socket megalinkd.service || return
+        set -- megalinkd.socket
+    else
+        systemctl disable megalinkd.socket megalinkd.service || return
+    fi
+    if [ "$wifi" = on ]; then
+        systemctl enable megalink-wifi.socket || return
+        set -- "$@" megalink-wifi.socket megalink-pair.socket
+    else
+        systemctl disable megalink-wifi.socket || return
+    fi
+    if [ "$#" -eq 0 ]; then
+        systemctl clean --what=fdstore megalinkd.service 2>/dev/null || true
+    else
+        systemctl start "$@" && systemctl start megalinkd.service
+    fi
+}
+
 case "${1:-}" in
-enable)
-    systemctl enable --now megalinkd.socket
-    systemctl enable megalinkd.service
-    systemctl start megalinkd.service
+status) is_enabled megalinkd.socket ;;
+wifi-status)
+    if wifi_active; then echo on; else echo off; fi
     ;;
-disable)
-    systemctl disable --now megalinkd.socket megalinkd.service
-    systemctl clean --what=fdstore megalinkd.service 2>/dev/null || true
-    ;;
-status)
-    systemctl is-enabled --quiet megalinkd.socket && echo on || echo off
+enable|disable|wifi-enable|wifi-disable)
+    exec 8>/run/megalink-config.lock
+    flock -x 8
+    old_usb=$(is_enabled megalinkd.socket)
+    old_wifi=$(is_enabled megalink-wifi.socket)
+    usb=$old_usb
+    wifi=$old_wifi
+    case "$1" in
+        enable) usb=on ;;
+        disable) usb=off ;;
+        wifi-enable) wifi=on ;;
+        wifi-disable) wifi=off ;;
+    esac
+    if [ "$old_usb:$old_wifi" = "$usb:$wifi" ]; then
+        if [ "$wifi" = off ] || wifi_active; then exit 0; fi
+    fi
+    if ! configure "$usb" "$wifi"; then
+        configure "$old_usb" "$old_wifi" || true
+        exit 1
+    fi
     ;;
 *)
-    echo "usage: megalinkctl enable|disable|status" >&2
+    echo "usage: megalinkctl enable|disable|status|wifi-enable|wifi-disable|wifi-status" >&2
     exit 2
     ;;
 esac

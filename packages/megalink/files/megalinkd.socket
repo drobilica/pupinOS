@@ -4,6 +4,7 @@ Description=megaLink: screen, keys and apps for PC, phone and scripts
 [Socket]
 ListenStream=/run/megalink/megalink.sock
 SocketMode=0600
+RemoveOnStop=yes
 FileDescriptorName=megalink
 
 [Install]

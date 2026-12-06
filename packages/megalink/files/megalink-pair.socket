@@ -1,0 +1,13 @@
+[Unit]
+Description=Local megaLink pairing administration
+BindsTo=megalink-wifi.socket
+After=megalink-wifi.socket
+
+[Socket]
+ListenStream=/run/megalink/pair.sock
+SocketMode=0660
+SocketGroup=video
+RemoveOnStop=yes
+Backlog=4
+FileDescriptorName=pairing
+Service=megalinkd.service

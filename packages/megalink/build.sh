@@ -15,6 +15,11 @@ install -Dm755 "megalinkd/target/$target/release/megalinkd" "$root/usr/lib/pupin
 install -Dm755 "$f/megalinkctl" "$root/usr/lib/pupinos/megalinkctl"
 ln -s megalinkctl "$root/usr/lib/pupinos/megalink"
 install -Dm644 "$f/megalinkd.socket" "$root/usr/lib/systemd/system/megalinkd.socket"
+for socket in megalink-wifi megalink-pair; do
+    install -Dm644 "$f/$socket.socket" "$root/usr/lib/systemd/system/$socket.socket"
+done
+install -Dm644 "$f/tmpfiles.conf" "$root/usr/lib/tmpfiles.d/pupin-megalink.conf"
+install -Dm644 "$f/70-pupin-megalink.preset" "$root/usr/lib/systemd/system-preset/70-pupin-megalink.preset"
 install -Dm644 "$f/megalinkd.service" "$root/usr/lib/systemd/system/megalinkd.service"
 install -Dm644 "$f/sysusers.conf" "$root/usr/lib/sysusers.d/megalink.conf"
 install -Dm644 "$f/udev.rules" "$root/usr/lib/udev/rules.d/70-megalink.rules"

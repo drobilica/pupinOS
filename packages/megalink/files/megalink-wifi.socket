@@ -1,0 +1,14 @@
+[Unit]
+Description=megaLink encrypted Wi-Fi transport
+Wants=megalink-pair.socket
+
+[Socket]
+ListenStream=7878
+BindToDevice=wlan0
+BindIPv6Only=both
+Backlog=16
+FileDescriptorName=wifi
+Service=megalinkd.service
+
+[Install]
+WantedBy=sockets.target

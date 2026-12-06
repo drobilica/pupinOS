@@ -1,7 +1,6 @@
 [Unit]
 Description=megaLink
-Requires=megalinkd.socket
-After=megalinkd.socket
+After=megalinkd.socket megalink-wifi.socket megalink-pair.socket
 Before=pupinui.service
 
 [Service]
@@ -14,6 +13,8 @@ NotifyAccess=main
 FileDescriptorStoreMax=1
 FileDescriptorStorePreserve=yes
 NoNewPrivileges=yes
+StateDirectory=megalink
+StateDirectoryMode=0700
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
