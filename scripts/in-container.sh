@@ -5,6 +5,11 @@ src=/src
 rig=/rig
 
 export DEBIAN_FRONTEND=noninteractive
+overrides=()
+if [ "${PUPINOS_BUILD_CACHE:-0}" = 1 ]; then
+  rm -f /etc/apt/apt.conf.d/docker-clean
+  overrides=(-- IGconf_sys_apt_cachedir=/src/cache/image-apt)
+fi
 if ! command -v mmdebstrap >/dev/null; then
   apt-get update -qq
   apt-get install -y -qq sudo git ca-certificates zstd >/dev/null
@@ -12,7 +17,7 @@ if ! command -v mmdebstrap >/dev/null; then
 fi
 
 cd "$rig"
-./rpi-image-gen build -S "$src/ig" -c "$edition.yaml" -B "$src/work"
+./rpi-image-gen build -S "$src/ig" -c "$edition.yaml" -B "$src/work" "${overrides[@]}"
 
 img=$(ls -t "$src"/work/image-*/*.img | head -1)
 name=$(basename "$img" .img)-${PUPINOS_VERSION:-$(date -u +%Y%m%d)}

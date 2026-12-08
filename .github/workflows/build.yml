@@ -8,13 +8,36 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-26.04-arm
+    outputs:
+      full: ${{ steps.paths.outputs.full }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: scripts/ci-changes.sh "$BASE" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            firstboot -> target
+            megalinkd -> target
+            pupin-system -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: tests/ci-changes.sh
       - run: cd firstboot && cargo test --locked
       - run: cd firstboot && cargo clippy --all-targets --locked -- -D warnings
       - run: |
@@ -25,24 +48,74 @@ jobs:
       - run: cd pupin-system && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
 
   image:
-    needs: test
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - run: rustup target add aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            firstboot -> target
+            megalinkd -> target
+            pupin-system -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: musl-release
       - name: first boot package
         run: packages/firstboot/build.sh
+      - id: kernel
+        run: scripts/kernel-state.sh >> "$GITHUB_OUTPUT"
+      - id: driver-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: cache/driver-packages
+          key: driver-arm64-${{ steps.kernel.outputs.kabi }}-${{ steps.kernel.outputs.kver }}-${{ steps.kernel.outputs.hver }}-${{ hashFiles('packages/hw-zero/**', 'keys/raspberrypi-archive-keyring.pgp', 'scripts/kernel-state.sh', 'scripts/ci-driver-packages.sh') }}
       - name: driver and kernel packages
-        run: packages/hw-zero/build.sh
+        env:
+          KABI: ${{ steps.kernel.outputs.kabi }}
+          KVER: ${{ steps.kernel.outputs.kver }}
+          HVER: ${{ steps.kernel.outputs.hver }}
+        run: scripts/ci-driver-packages.sh "$KABI" "$KVER" "$HVER"
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: github.ref == 'refs/heads/main' && steps.driver-cache.outputs.cache-hit != 'true'
+        with:
+          path: cache/driver-packages
+          key: ${{ steps.driver-cache.outputs.cache-primary-key }}
       - name: megaLink package
         run: packages/megalink/build.sh
       - name: system engines package
         run: packages/system/build.sh
+      - id: day
+        run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - id: image-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            cache/builder-apt
+            cache/image-apt
+            work/cache
+          key: rig-arm64-${{ hashFiles('rpi-image-gen.ref', 'build.sh', 'scripts/in-container.sh', 'ig/**') }}-${{ steps.day.outputs.date }}
+          restore-keys: rig-arm64-${{ hashFiles('rpi-image-gen.ref', 'build.sh', 'scripts/in-container.sh', 'ig/**') }}-
       - name: image
+        env:
+          PUPINOS_BUILD_CACHE: 1
         run: |
           case "$GITHUB_REF" in refs/tags/zero-*) export PUPINOS_VERSION=${GITHUB_REF_NAME#zero-} ;; esac
           ./build.sh zero
+      - name: prepare cache
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" cache/builder-apt cache/image-apt work/cache
+          find cache/builder-apt cache/image-apt -type f ! -name '*.deb' -delete
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        if: github.ref == 'refs/heads/main' && steps.image-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            cache/builder-apt
+            cache/image-apt
+            work/cache
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v5
         with:
           name: pupinOS-zero
@@ -51,11 +124,33 @@ jobs:
             out/*.sha256
             out/debs/*.deb
           retention-days: 14
+          compression-level: 0
+  release:
+    needs: [test, image]
+    if: startsWith(github.ref, 'refs/tags/zero-')
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: pupinOS-zero
+          path: out
+      - run: command -v zstd || (sudo apt-get update -qq && sudo apt-get install -y -qq zstd)
       - name: release
-        if: startsWith(github.ref, 'refs/tags/zero-')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/imager-json.sh "$GITHUB_REF_NAME"
           gh release create "$GITHUB_REF_NAME" --title "pupinOS ${GITHUB_REF_NAME#zero-}" --generate-notes \
             out/*.img.zst out/*.sha256 out/imager.json out/debs/*.deb
+      - name: refresh APT
+        env:
+          GH_TOKEN: ${{ secrets.GH_APT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "GH_APT_TOKEN not configured; scheduled APT refresh remains enabled"
+          else
+            timeout 30 gh api -X POST repos/drobilica/apt/dispatches -f event_type=publish
+          fi

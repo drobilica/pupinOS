@@ -43,6 +43,16 @@ jobs:
           for a in $(gh release view packages --json assets --jq '.assets[].name'); do
             [ -e "out/debs/$a" ] || gh release delete-asset packages "$a" -y
           done
+      - name: refresh APT
+        if: steps.check.outputs.build == 'true' || inputs.force
+        env:
+          GH_TOKEN: ${{ secrets.GH_APT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "GH_APT_TOKEN not configured; scheduled APT refresh remains enabled"
+          else
+            timeout 30 gh api -X POST repos/drobilica/apt/dispatches -f event_type=publish
+          fi
       - name: report a failure
         if: failure()
         env:

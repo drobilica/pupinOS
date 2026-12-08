@@ -20,6 +20,11 @@ case $(uname -m) in
   *) echo "unsupported build host $(uname -m)" >&2; exit 1 ;;
 esac
 engine=$(command -v podman || command -v docker)
-exec "$engine" run --rm --privileged --platform "$platform" -e PUPINOS_VERSION \
+mounts=()
+if [ "${PUPINOS_BUILD_CACHE:-0}" = 1 ]; then
+  mkdir -p cache/builder-apt cache/image-apt
+  mounts=(-v "$PWD/cache/builder-apt":/var/cache/apt/archives)
+fi
+exec "$engine" run --rm --privileged --platform "$platform" -e PUPINOS_VERSION -e PUPINOS_BUILD_CACHE "${mounts[@]}" \
   -v "$PWD":/src -v "$RIG_DIR":/rig \
   docker.io/library/debian:trixie /src/scripts/in-container.sh "$edition"

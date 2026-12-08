@@ -19,8 +19,13 @@ kabi=${1:-}
 if [ -z "$kabi" ]; then
   kabi=$(apt-cache pkgnames linux-image- | sed -n 's/^linux-image-\([0-9.]*+rpt-rpi-v8\)$/\1/p' | sort -V | tail -1)
 fi
-apt-get install -y -qq --no-install-recommends "linux-headers-$kabi" build-essential cpp device-tree-compiler git ca-certificates kmod >/dev/null
+header="linux-headers-$kabi"
+if [ -n "${KERNEL_HEADER_VERSION:-}" ]; then header="$header=$KERNEL_HEADER_VERSION"; fi
+apt-get install -y -qq --no-install-recommends "$header" build-essential cpp device-tree-compiler git ca-certificates kmod >/dev/null
 kver=$(apt-cache show "linux-image-$kabi" | sed -n 's/^Version: //p' | sort -V | tail -1)
+if [ -n "${KERNEL_IMAGE_VERSION:-}" ]; then
+  test "$kver" = "$KERNEL_IMAGE_VERSION"
+fi
 echo "kernel $kabi ($kver), M5 ${m5ref:0:7}"
 
 work=$(mktemp -d)
