@@ -20,6 +20,10 @@ futures-lite = "2"
 name = "ble-power-probe"
 test = true
 
+[[example]]
+name = "ble-battery-probe"
+test = true
+
 [profile.release]
 lto = true
 codegen-units = 1
