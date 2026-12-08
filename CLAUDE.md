@@ -10,8 +10,10 @@ for d in firstboot megalinkd pupin-system; do (cd $d && cargo test --locked && c
 for p in firstboot hw-zero megalink system; do packages/$p/build.sh; done && ./build.sh zero   # image, slow
 ```
 
-CI (`.github/workflows/build.yml`) builds the same; a change to the image is checked by a green
-CI build and, once hardware tests start, a boot on the device.
+CI (`.github/workflows/build.yml`) builds the same on source changes, tags and manual runs;
+documentation-only changes skip the image. CI caches versioned drivers, Rust dependencies and
+image build downloads, but always generates a fresh image for a full build. Image changes
+require green CI and, once hardware tests start, a boot on the device.
 
 Related: pupinUI (home screen, its own repo, shipped as the `pupinui` package), apt (the signed
 repo at drobilica.com/apt). A pupinUI feature that calls a pupinOS helper needs that helper here.
