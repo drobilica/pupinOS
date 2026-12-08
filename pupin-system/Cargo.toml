@@ -16,6 +16,10 @@ async-io = "2"
 async-channel = "2"
 futures-lite = "2"
 
+[[example]]
+name = "ble-power-probe"
+test = true
+
 [profile.release]
 lto = true
 codegen-units = 1
