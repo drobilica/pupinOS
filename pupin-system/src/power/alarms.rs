@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 const LOW_PCT: u32 = 15;
 const LOW_CLEARS_PCT: u32 = 18;
-const EMPTY_PCT: u32 = 3;
+const EMPTY_PCT: u32 = 7;
 const EMPTY_CLEARS_PCT: u32 = EMPTY_PCT + 3;
 /// An empty reading counts once a second one agrees this much later.
 pub const EMPTY_CONFIRM: Duration = Duration::from_secs(5);

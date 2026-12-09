@@ -381,7 +381,7 @@ drops; nothing from them is needed.
 8. Screen, keyboard, battery, sound, IR, Cap NFC, Wi-Fi, Bluetooth audio and keyboard.
 9. Boot time against the 6-8 s target; no initramfs.
 10. USB debugging: no TCP port, unknown computers refused, replug.
-11. Power-off, reboot, low battery (warning at 15 %, power-off at 3 %).
+11. Power-off, reboot, low battery (warning at 15 %, power-off at 7 %).
 12. Idle power with the screen off, against the stock image.
 13. GPU memory steps (`gpu_mem=16`, `cma-32`).
 14. ~~A few M5 Hub apps (Python, SDL2, ones that use sudo).~~ Deferred to backlog by owner; not a release priority.

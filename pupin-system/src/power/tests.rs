@@ -73,9 +73,12 @@ fn empty_needs_two_readings_and_a_low_cell() {
     let mut engine = PowerEngine::new(dir.clone(), |_| Some(Command::new("true")));
     engine.watched(true);
     let start = Instant::now();
-    gauge(&dir, 2, "Discharging", 3900);
+    gauge(&dir, 8, "Discharging", 3500);
+    assert!(!get(&mut engine, start).0.empty);
+    assert_ne!(engine.deadline(), Some(start + EMPTY_CONFIRM), "8% must not start confirmation");
+    gauge(&dir, 7, "Discharging", 3900);
     assert!(!get(&mut engine, start).0.empty, "the cell disagrees");
-    gauge(&dir, 2, "Discharging", 3500);
+    gauge(&dir, 7, "Discharging", 3500);
     assert!(!get(&mut engine, start).0.empty, "one reading is not enough");
     assert_eq!(engine.deadline(), Some(start + EMPTY_CONFIRM));
     let events = engine.ready(start + EMPTY_CONFIRM);
@@ -83,10 +86,15 @@ fn empty_needs_two_readings_and_a_low_cell() {
         Some(Happened::State(s)) => assert!(s.empty),
         other => panic!("{other:?}"),
     }
-    gauge(&dir, 4, "Discharging", 3500);
+    gauge(&dir, 9, "Discharging", 3500);
     assert!(get(&mut engine, start + EMPTY_CONFIRM).0.empty, "stays empty until charging or fuller");
-    plug(&dir, true);
+    gauge(&dir, 10, "Discharging", 3500);
+    assert!(!get(&mut engine, start + EMPTY_CONFIRM).0.empty, "clears at 10%");
+    gauge(&dir, 7, "Discharging", 3500);
     assert!(!get(&mut engine, start + EMPTY_CONFIRM).0.empty);
+    assert!(get(&mut engine, start + EMPTY_CONFIRM * 2).0.empty);
+    plug(&dir, true);
+    assert!(!get(&mut engine, start + EMPTY_CONFIRM * 2).0.empty);
 }
 
 fn wait_for_shutdown_event(engine: &mut PowerEngine, at: Instant) -> Vec<Happened> {
