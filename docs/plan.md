@@ -145,6 +145,11 @@ LCD registration 7.59 → 6.68 s, first Home frame 10.31 → 8.31 s, and Home re
 10.31 → 9.45 s. The logo was sent at 8.10 s. megaLink mirrors `/dev/fb_lcd` even when
 the earlier panel driver gets `fb1`.
 
+The SPI controller also depends on the GPIO forwarder for its third chip select. Loading
+`gpio_forwarder` before `spi_bcm2835` brought LCD registration to 5.07 s in an untraced
+warm reboot, with the Home frame at 8.06 s and input ready at 9.36 s. The root filesystem
+became writable at 5.25 s. The 50% target of 5.15 s to a usable Home remains open.
+
 ## Power
 
 Measured on the stock M5 image with the same hardware; each item is in the image:
