@@ -4,6 +4,7 @@
 mod bluez;
 mod props;
 mod trackers;
+mod tracker_sound;
 
 use bluez::{Bluez, BluezThread, Cmd, News, Reply, Task};
 use prost::Message;
@@ -43,6 +44,7 @@ struct Known {
     device: Device,
     /// BlueZ still has it; found ones stay listed until the next scan.
     present: bool,
+    separation_seen: Option<Instant>,
 }
 
 pub struct BluetoothEngine {
@@ -64,6 +66,7 @@ pub struct BluetoothEngine {
     /// The address or tracker id a watch locates.
     locate: String,
     signal_sent: Option<Instant>,
+    sound_after: Option<Instant>,
     /// When the last call or news came: the state's times count to it, so time passing alone
     /// sends no state event.
     as_of: Instant,
@@ -97,6 +100,7 @@ impl BluetoothEngine {
             book: Book::default(),
             locate: String::new(),
             signal_sent: None,
+            sound_after: None,
             as_of: Instant::now(),
             prompt: None,
             sent: State::default(),
@@ -134,6 +138,8 @@ impl BluetoothEngine {
             devices,
             watch_secs_left: self.watch_until.map_or(0, |t| t.saturating_duration_since(self.as_of).as_secs_f32().ceil() as u32),
             trackers: self.book.present(self.as_of),
+            tracker_sound_supported: true,
+            tracker_sound_address: self.sound_ready_address(self.as_of).unwrap_or_default(),
         }
     }
 
@@ -154,7 +160,10 @@ impl BluetoothEngine {
             return;
         }
         let Some(q) = self.queue.pop_front() else { return };
-        if matches!(q.task, Task::Pair(_) | Task::Connect(_)) {
+        if matches!(q.task, Task::TrackerSound(_, _)) {
+            self.stop_scan();
+            self.stop_watch("");
+        } else if matches!(q.task, Task::Pair(_) | Task::Connect(_)) {
             self.stop_scan();
             self.stop_watch(ENDED_FOR_PAIRING);
         }
@@ -164,7 +173,7 @@ impl BluetoothEngine {
 
     /// A pairing or connect has the radio; a scan would only slow it down.
     fn radio_taken(&self) -> bool {
-        self.running.iter().map(|r| r.job).chain(self.queue.iter().map(|q| q.job)).any(|j| matches!(j, Job::Pairing | Job::Connecting))
+        self.running.iter().map(|r| r.job).chain(self.queue.iter().map(|q| q.job)).any(|j| matches!(j, Job::Pairing | Job::Connecting | Job::TrackerSound))
     }
 
     fn can_listen(&self) -> Result<(), Refusal> {
@@ -237,6 +246,34 @@ impl BluetoothEngine {
         }
     }
 
+    fn sound_deadline(&self, address: &str, now: Instant) -> Option<Instant> {
+        let current = self.devices.get(address)?;
+        let selected = !self.locate.is_empty() && (self.locate == address || self.book.id_of(address) == Some(self.locate.as_str()));
+        if !selected || !current.present || current.device.connected || current.device.paired
+            || current.device.separated != Some(true) || !self.book.sound_target(address, now)
+            || self.watch_until.is_none_or(|until| now >= until) || self.running.is_some()
+            || !self.queue.is_empty() || self.sound_after.is_some_and(|t| now < t)
+        {
+            return None;
+        }
+        current.separation_seen.map(|seen| seen + Duration::from_secs(10)).filter(|deadline| now < *deadline)
+    }
+
+    fn sound_ready_address(&self, now: Instant) -> Option<String> {
+        let mut eligible = self.devices.keys().filter(|address| self.sound_deadline(address, now).is_some());
+        let only = eligible.next()?;
+        eligible.next().is_none().then(|| only.clone())
+    }
+
+    fn tracker_sound(&mut self, address: String, now: Instant) -> Result<(), Refusal> {
+        self.can_listen()?;
+        let Some(deadline) = self.sound_deadline(&address, now).filter(|_| self.sound_ready_address(now).as_deref() == Some(address.as_str())) else {
+            return Err(Refusal::bad_request("tracker is not ready to beep"));
+        };
+        self.sound_after = Some(now + Duration::from_secs(60));
+        self.enqueue(Job::TrackerSound, address.clone(), Task::TrackerSound(address, deadline), None)
+    }
+
     fn change(&mut self, op: Op, now: Instant) -> Result<(), Refusal> {
         match op {
             Op::Get(_) => Ok(()),
@@ -247,6 +284,7 @@ impl BluetoothEngine {
                 Ok(())
             }
             Op::Watch(w) => self.start_watch(w, now),
+            Op::TrackerSound(request) => self.tracker_sound(request.address, now),
             Op::SetRadio(r) => self.enqueue(if r.on { Job::TurningOn } else { Job::TurningOff }, String::new(), Task::Radio(r.on), None),
             Op::Pair(p) => {
                 let answer = if p.confirm { Some(Reply::Yes) } else { p.code.map(Reply::Code) };
@@ -277,7 +315,7 @@ impl BluetoothEngine {
         match news {
             News::Snapshot(adapter, devices) => {
                 self.adapter = adapter;
-                self.devices = devices.into_iter().map(|d| (d.address.clone(), Known { device: d, present: true })).collect();
+                self.devices = devices.into_iter().map(|d| (d.address.clone(), Known { device: d, present: true, separation_seen: None })).collect();
                 if std::mem::take(&mut self.reading) {
                     self.done(Job::Reading, String::new(), String::new());
                 }
@@ -293,7 +331,7 @@ impl BluetoothEngine {
                 self.adapter = Some(a);
                 true
             }
-            News::Device { device: d, heard } => {
+            News::Device { device: d, heard, separation_at } => {
                 if heard {
                     self.heard(&d, now);
                 }
@@ -301,7 +339,14 @@ impl BluetoothEngine {
                 if self.scan_until.is_some() {
                     self.found.insert(d.address.clone());
                 }
-                self.devices.insert(d.address.clone(), Known { device: d, present: true });
+                let separation_seen = if d.separated != Some(true) {
+                    None
+                } else if heard && separation_at.is_some() {
+                    separation_at
+                } else {
+                    self.devices.get(&d.address).and_then(|k| k.separation_seen)
+                };
+                self.devices.insert(d.address.clone(), Known { device: d, present: true, separation_seen });
                 link_changed
             }
             News::Removed(address) => {
@@ -310,6 +355,7 @@ impl BluetoothEngine {
                         let d = &mut k.device;
                         (d.paired, d.connected, d.trusted, d.rssi) = (false, false, false, None);
                         k.present = false;
+                        k.separation_seen = None;
                     }
                     _ => drop(self.devices.remove(&address)),
                 }
@@ -406,6 +452,10 @@ impl Engine for BluetoothEngine {
         api::needs_control(call)
     }
 
+    fn requires_device_user(&self, call: &[u8]) -> bool {
+        matches!(api::decode(call), Some(Op::TrackerSound(_)))
+    }
+
     fn handle(&mut self, call: &[u8], now: Instant) -> Result<Outcome, Refusal> {
         let op = api::decode(call).ok_or_else(|| Refusal::bad_request("not a bluetooth call"))?;
         self.as_of = now;
@@ -421,7 +471,9 @@ impl Engine for BluetoothEngine {
     }
 
     fn deadline(&self) -> Option<Instant> {
-        [self.scan_until, self.watch_until, self.send_at].into_iter().flatten().min()
+        let ready_expires = self.sound_ready_address(self.as_of).and_then(|address| self.sound_deadline(&address, self.as_of));
+        let cooldown = self.sound_after.filter(|until| self.watch_until.is_some() && *until > self.as_of);
+        [self.scan_until, self.watch_until, self.send_at, ready_expires, cooldown].into_iter().flatten().min()
     }
 
     fn watched(&mut self, anyone: bool) {
@@ -433,7 +485,9 @@ impl Engine for BluetoothEngine {
     }
 
     fn ready(&mut self, now: Instant) -> Vec<Vec<u8>> {
-        let mut urgent = false;
+        let previous_ready = self.sound_ready_address(self.as_of);
+        self.as_of = now;
+        let mut urgent = self.sound_ready_address(now) != previous_ready;
         for news in self.bluez.news() {
             self.as_of = now;
             urgent |= self.take(news, now);

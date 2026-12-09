@@ -8,8 +8,8 @@ description = "pupinOS system engines (power, display, Wi-Fi, Bluetooth, sound) 
 repository = "https://github.com/drobilica/pupinOS"
 
 [dependencies]
-pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.16.0", features = ["test-engine"] }
-pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.16.0", default-features = false }
+pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.0", features = ["test-engine"] }
+pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.0", default-features = false }
 prost = "0.14"
 libc = "0.2"
 zbus = { version = "5", default-features = false, features = ["async-io"] }

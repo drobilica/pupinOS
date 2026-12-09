@@ -230,6 +230,11 @@ impl Book {
         self.trackers.get(address).map(|t| t.id.as_str())
     }
 
+    pub fn sound_target(&self, address: &str, now: Instant) -> bool {
+        self.trackers.get(address).is_some_and(|t| t.separated == Some(true) && t.kind.is_tag()
+            && now.saturating_duration_since(t.last_seen) < Duration::from_secs(10))
+    }
+
     /// Those heard lately: the ones to warn about first, then by signal.
     pub fn present(&self, now: Instant) -> Vec<Tracker> {
         let mut v: Vec<Tracker> = self.trackers.values().filter(|t| now.saturating_duration_since(t.last_seen) < GONE).map(|t| t.view(now)).collect();

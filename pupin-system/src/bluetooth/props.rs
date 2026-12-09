@@ -78,6 +78,15 @@ pub fn apply_device(d: &mut Device, adv: &mut Adv, props: &Props, gone: &[String
     (d.tracker, d.separated) = (kind as i32, separated);
 }
 
+pub fn separation_reported(device: &Device, changed: &Props) -> bool {
+    if !changed.contains_key("ManufacturerData") && !changed.contains_key("ServiceData") {
+        return false;
+    }
+    let mut fresh = Device::default();
+    apply_device(&mut fresh, &mut Adv::default(), changed, &[]);
+    fresh.separated == Some(true) && fresh.tracker == device.tracker && device.separated == Some(true)
+}
+
 /// A changed property that comes with each advert heard, not only from BlueZ's cache.
 pub fn heard(changed: &Props) -> bool {
     ["RSSI", "ManufacturerData", "ServiceData"].iter().any(|k| changed.contains_key(*k))
@@ -119,8 +128,11 @@ mod tests {
         let mut adv = Adv::default();
         apply_device(&mut t, &mut adv, &props(vec![("ServiceData", Value::from(tile)), ("RSSI", Value::from(-70i16))]), &[]);
         assert_eq!((t.tracker(), t.separated), (TrackerKind::Tile, None));
-        apply_device(&mut t, &mut adv, &props(vec![("ManufacturerData", Value::from(airtag))]), &[]);
+        let separated = props(vec![("ManufacturerData", Value::from(airtag))]);
+        apply_device(&mut t, &mut adv, &separated, &[]);
         assert_eq!((t.tracker(), t.separated, t.manufacturers.as_slice()), (TrackerKind::AirTag, Some(true), &[0x004c][..]), "the advert's data adds up");
+        assert!(separation_reported(&t, &separated));
+        assert!(!separation_reported(&t, &props(vec![("RSSI", Value::from(-60i16))])));
         apply_device(&mut t, &mut adv, &props(vec![]), &["ManufacturerData".into(), "ServiceData".into()]);
         assert_eq!(t.tracker(), TrackerKind::None);
         assert!(heard(&props(vec![("RSSI", Value::from(-70i16))])) && !heard(&props(vec![("Connected", Value::from(true))])));

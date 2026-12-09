@@ -13,7 +13,7 @@ use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zbus::message::Type;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, Value};
 use zbus::{Connection, MatchRule, Message, MessageStream, interface};
@@ -47,6 +47,7 @@ pub enum Cmd {
 pub enum Task {
     Radio(bool),
     Pair(String),
+    TrackerSound(String, Instant),
     Connect(String),
     Disconnect(String),
     Forget(String),
@@ -67,7 +68,7 @@ pub enum News {
     Snapshot(Option<Adapter>, Vec<Device>),
     Adapter(Adapter),
     /// A device changed; `heard` when an advert came, not only BlueZ's cache.
-    Device { device: Device, heard: bool },
+    Device { device: Device, heard: bool, separation_at: Option<Instant> },
     Removed(String),
     Prompt(Prompt),
     PromptGone,
@@ -204,6 +205,12 @@ async fn session(cmds: &async_channel::Receiver<Cmd>, out: &Out) -> zbus::Result
             Woke::Cmd(Some(Cmd::Scan(on))) => listening.set(&conn, &known, out, on, listening.watch).await,
             Woke::Cmd(Some(Cmd::Watch(on))) => listening.set(&conn, &known, out, listening.scan, on).await,
             Woke::Cmd(Some(Cmd::Run(task))) => {
+                if let Task::TrackerSound(address, deadline) = &task
+                    && (Instant::now() >= *deadline || !known.devices.get(address).is_some_and(|(d, _)| d.separated == Some(true) && !d.paired && !d.connected))
+                {
+                    out.post(News::Done(Err("tracker observation expired or changed".into())));
+                    continue;
+                }
                 let adapter = known.adapter.as_ref().map(|(p, _)| p.clone());
                 let paired = known.devices.values().filter(|(d, _)| d.paired).map(|(d, _)| d.address.clone()).collect();
                 job = Some(Box::pin(run_task(conn.clone(), adapter, paired, task)));
@@ -272,7 +279,7 @@ async fn signal(conn: &Connection, msg: &Message, known: &mut Known, out: &Out) 
             {
                 let (d, adv) = known.devices.entry(address.clone()).or_insert_with(|| (Device { address, ..Device::default() }, Adv::default()));
                 props::apply_device(d, adv, p, &[]);
-                out.post(News::Device { device: d.clone(), heard: props::heard(p) });
+                out.post(News::Device { device: d.clone(), heard: props::heard(p), separation_at: props::separation_reported(d, p).then(Instant::now) });
             }
         }
         "InterfacesRemoved" => {
@@ -298,7 +305,7 @@ async fn signal(conn: &Connection, msg: &Message, known: &mut Known, out: &Out) 
                 "org.bluez.Device1" => {
                     if let Some((d, adv)) = props::device_address(path.as_str()).and_then(|a| known.devices.get_mut(&a)) {
                         props::apply_device(d, adv, &changed, &gone);
-                        out.post(News::Device { device: d.clone(), heard: props::heard(&changed) });
+                        out.post(News::Device { device: d.clone(), heard: props::heard(&changed), separation_at: props::separation_reported(d, &changed).then(Instant::now) });
                     }
                 }
                 _ => {}
@@ -415,6 +422,7 @@ async fn run_task(conn: Connection, adapter: Option<String>, paired: Vec<String>
     match task {
         Task::Radio(on) => within(CALL_LIMIT, set(&conn, &adapter, "org.bluez.Adapter1", "Powered", Value::from(on))).await,
         Task::Pair(address) => pair(&conn, &adapter, &dev(&address)).await,
+        Task::TrackerSound(address, deadline) => super::tracker_sound::play(&conn, &dev(&address), deadline).await,
         Task::Connect(address) => connect(&conn, &dev(&address)).await,
         Task::Disconnect(address) => within(CALL_LIMIT, call(&conn, &dev(&address), "org.bluez.Device1", "Disconnect", &())).await,
         Task::Forget(address) => forget(&conn, &adapter, &dev(&address)).await,
