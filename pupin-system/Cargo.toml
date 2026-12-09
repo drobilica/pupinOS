@@ -2,6 +2,7 @@
 name = "pupin-system"
 version = "0.5.0"
 edition = "2024"
+default-run = "pupin-system"
 license = "MIT"
 description = "pupinOS system engines (power, display, Wi-Fi, Bluetooth, sound) in one socket-activated process"
 repository = "https://github.com/drobilica/pupinOS"

@@ -1,0 +1,29 @@
+[Unit]
+Description=pupinOS enrolled Bluetooth Wi-Fi wake
+Wants=bluetooth.service
+Requires=pupin-wifi.socket
+After=bluetooth.service pupin-wifi.socket
+ConditionFileNotEmpty=/etc/pupinos/ble-wake-peers
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/lib/pupinos/pupin-ble-wake
+User=pupin-system
+Group=pupin-system
+Restart=on-failure
+RestartSec=30s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

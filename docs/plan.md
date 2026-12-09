@@ -396,3 +396,12 @@ drops; nothing from them is needed.
 authenticated view-only pairing and development Wi-Fi profile retained. Home framebuffer
 verified; ALSA/PipeWire enumerated audio and quiet playback exited zero. Physical acoustic,
 key and low-battery checks remain; customized reflash deferred by owner.
+
+2026-12-09: optional persistent enrolled BLE Wi-Fi wake service shipped in the system
+package, disabled by default. Administrator enrolls each already authenticated bonded peer;
+secure LE request is strictly scoped to radio-on through the existing Wi-Fi engine, with
+bounded duplicate suppression. On starscream-ws, installed service and CLI woke Wi-Fi
+and restored SSH in 6.73 s; Bluetooth-off/on and revoke/re-enroll verified. Normal reboot
+started the enabled service; stale client GATT handle recovered by a bounded bonded reconnect.
+Final immediate-off regression fixed cached-state shortcut; wake accepted in 177 ms, SSH
+returned in 3.64 s. Existing bonds, Wi-Fi idle policy and unrelated test override preserved.

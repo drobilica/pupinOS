@@ -1,0 +1,87 @@
+#!/bin/sh
+set -eu
+config=/etc/pupinos/ble-wake-peers
+unit=pupinos-ble-wake.service
+[ "$(id -u)" = 0 ] || { echo 'Run as the device administrator.' >&2; exit 1; }
+
+secure_file() {
+    [ ! -L "$1" ] && [ "$(stat -c %u "$1")" = 0 ] || return 1
+    mode=$(stat -c %a "$1")
+    [ "$((0$mode & 022))" = 0 ]
+}
+
+validate_config() {
+    dir=$(dirname "$config")
+    if [ -e "$dir" ] || [ -L "$dir" ]; then
+        [ -d "$dir" ] && secure_file "$dir" || { echo 'Unsafe configuration directory.' >&2; exit 1; }
+    fi
+    if [ -e "$config" ] || [ -L "$config" ]; then
+        [ -f "$config" ] && secure_file "$config" || { echo 'Unsafe wake configuration.' >&2; exit 1; }
+        if grep -Evq '^([0-9A-F]{2}:){5}[0-9A-F]{2}$|^$' "$config"; then
+            echo 'Invalid peer list; correct it before enabling.' >&2; exit 1
+        fi
+    fi
+}
+
+[ "${1:-}" = off ] || validate_config
+
+usage() {
+    echo 'usage: ble-wake-config list | enroll MAC | revoke MAC | on | off' >&2
+    exit 2
+}
+
+case "${1:-}" in
+    list)
+        [ "$#" = 1 ] || usage
+        if [ -f "$config" ]; then cat "$config"; fi
+        systemctl is-enabled "$unit" 2>/dev/null || :
+        ;;
+    on)
+        [ "$#" = 1 ] || usage
+        [ -s "$config" ] || { echo 'Enroll a bonded peer first.' >&2; exit 1; }
+        systemctl enable --now "$unit"
+        ;;
+    off)
+        [ "$#" = 1 ] || usage
+        systemctl disable --now "$unit"
+        ;;
+    enroll|revoke)
+        [ "$#" = 2 ] || usage
+        address=$(printf '%s' "$2" | tr '[:lower:]' '[:upper:]')
+        printf '%s\n' "$address" | grep -Eq '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' || usage
+        if [ "$1" = enroll ]; then
+            device=/org/bluez/hci0/dev_$(printf '%s' "$address" | tr : _)
+            for property in Paired Bonded; do
+                [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 "$property")" = 'b true' ] ||
+                    { echo 'Enroll an already paired and bonded peer.' >&2; exit 1; }
+            done
+            [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 Address)" = "s \"$address\"" ] ||
+                { echo 'Peer identity changed.' >&2; exit 1; }
+        fi
+        umask 022
+        mkdir -p "$(dirname "$config")"
+        validate_config
+        umask 077
+        lock="$(dirname "$config")/.ble-wake-lock"
+        if [ -e "$lock" ] || [ -L "$lock" ]; then
+            [ -f "$lock" ] && secure_file "$lock" || { echo 'Unsafe wake lock.' >&2; exit 1; }
+        fi
+        exec 9>"$lock"
+        flock 9
+        validate_config
+        tmp=$(mktemp "$(dirname "$config")/.ble-wake.XXXXXXXX")
+        trap 'rm -f "$tmp"' EXIT HUP INT TERM
+        if [ -f "$config" ]; then
+            grep -Fxv "$address" "$config" > "$tmp" || [ "$?" = 1 ]
+        fi
+        if [ "$1" = enroll ]; then printf '%s\n' "$address" >> "$tmp"; fi
+        chmod 644 "$tmp"
+        mv "$tmp" "$config"
+        if [ "$1" = enroll ]; then
+            systemctl enable --now "$unit"
+        elif [ ! -s "$config" ]; then
+            systemctl disable --now "$unit"
+        fi
+        ;;
+    *) usage ;;
+esac

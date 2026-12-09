@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+sed "s|^config=/etc/pupinos/ble-wake-peers$|config=$tmp/config/ble-wake-peers|" "$root/packages/system/files/ble-wake-config" > "$tmp/helper"
+chmod +x "$tmp/helper"
+export WAKE_LOG="$tmp/log"
+cat > "$tmp/bin/id" <<'MOCK'
+#!/bin/sh
+echo 0
+MOCK
+cat > "$tmp/bin/stat" <<'MOCK'
+#!/bin/sh
+if [ "$2" = %u ]; then echo 0; else exec /usr/bin/stat "$@"; fi
+MOCK
+cat > "$tmp/bin/busctl" <<'MOCK'
+#!/bin/bash
+set -eu
+case "$6" in
+    Paired|Bonded) if [[ "${UNBONDED:-0}" == 1 ]]; then echo 'b false'; else echo 'b true'; fi;;
+    Address) address=${4##*/dev_}; echo "s \"${address//_/:}\"";;
+    *) exit 1;;
+esac
+MOCK
+cat > "$tmp/bin/systemctl" <<'MOCK'
+#!/bin/sh
+printf '%s\n' "$*" >> "$WAKE_LOG"
+MOCK
+chmod +x "$tmp/bin/"*
+export PATH="$tmp/bin:$PATH"
+a=AA:BB:CC:DD:EE:FF
+b=11:22:33:44:55:66
+if UNBONDED=1 "$tmp/helper" enroll "$a" >/dev/null 2>&1; then exit 1; fi
+"$tmp/helper" enroll "$a"
+"$tmp/helper" enroll "$a"
+"$tmp/helper" enroll "$b"
+test "$(wc -l < "$tmp/config/ble-wake-peers")" = 2
+"$tmp/helper" off
+test "$(wc -l < "$tmp/config/ble-wake-peers")" = 2
+"$tmp/helper" revoke "$a"
+test "$(cat "$tmp/config/ble-wake-peers")" = "$b"
+"$tmp/helper" revoke "$b"
+test ! -s "$tmp/config/ble-wake-peers"
+if "$tmp/helper" on >/dev/null 2>&1; then exit 1; fi
+grep -q 'disable --now pupinos-ble-wake.service' "$WAKE_LOG"
+chmod 777 "$tmp/config"
+if "$tmp/helper" enroll "$a" >/dev/null 2>&1; then exit 1; fi
+chmod 755 "$tmp/config"
+mv "$tmp/config" "$tmp/other"
+ln -s "$tmp/other" "$tmp/config"
+if "$tmp/helper" enroll "$a" >/dev/null 2>&1; then exit 1; fi
+echo 'BLE wake enrollment tests passed'

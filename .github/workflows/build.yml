@@ -37,7 +37,7 @@ jobs:
             megalinkd -> target
             pupin-system -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: tests/ci-changes.sh
+      - run: tests/ci-changes.sh && tests/ble-wake-config.sh
       - run: cd firstboot && cargo test --locked
       - run: cd firstboot && cargo clippy --all-targets --locked -- -D warnings
       - run: |

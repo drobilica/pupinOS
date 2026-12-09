@@ -2,5 +2,6 @@
 set -e
 if [ "$1" = remove ]; then
     systemctl disable --now pupin-power.socket pupin-display.socket pupin-wifi.socket pupin-bluetooth.socket pupin-sound.socket >/dev/null 2>&1 || true
+    systemctl disable --now pupinos-ble-wake.service >/dev/null 2>&1 || true
     systemctl stop pupin-system.service pupin-session.service >/dev/null 2>&1 || true
 fi
