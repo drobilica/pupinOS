@@ -373,9 +373,15 @@ drops; nothing from them is needed.
 11. Power-off, reboot, low battery (warning at 15 %, power-off at 3 %).
 12. Idle power with the screen off, against the stock image.
 13. GPU memory steps (`gpu_mem=16`, `cma-32`).
-14. A few M5 Hub apps (Python, SDL2, ones that use sudo).
+14. ~~A few M5 Hub apps (Python, SDL2, ones that use sudo).~~ Deferred to backlog by owner; not a release priority.
 
 **After:**
 
 15. App installer with both sources.
 16. App docs and template.
+
+2026-12-09 cable-free reboot on battery: kernel 2.837 s, userspace 8.642 s, graphical target
+7.981 s after userspace start. New boot ID, root 57.1 GB, pupinUI active, no failed systemd units,
+authenticated view-only pairing and development Wi-Fi profile retained. Home framebuffer
+verified; ALSA/PipeWire enumerated audio and quiet playback exited zero. Physical acoustic,
+key and low-battery checks remain; customized reflash deferred by owner.
