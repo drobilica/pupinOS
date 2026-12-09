@@ -68,7 +68,11 @@ case ${1:-} in
     enable) systemctl enable --now adbd.socket adbd.service ;;
     disable) systemctl disable --now adbd.service adbd.socket ;;
     status)
-        echo "adbd=$(systemctl is-active adbd.service || true)"
+        adbd=$(systemctl is-active adbd.service || true)
+        if [ "$adbd" = inactive ] && systemctl is-active --quiet adbd.socket; then
+            adbd=activating
+        fi
+        echo "adbd=$adbd"
         echo "usb=$(cat /sys/class/udc/*/state 2>/dev/null || echo none)" ;;
     allow)
         IFS= read -r key || die "no key on stdin"

@@ -1,7 +1,6 @@
 [Unit]
 Description=megaLink
 After=megalinkd.socket megalink-wifi.socket megalink-pair.socket
-Before=pupinui.service
 
 [Service]
 ExecStart=/usr/lib/pupinos/megalinkd

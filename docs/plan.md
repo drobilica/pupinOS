@@ -128,7 +128,8 @@ Design:
 3. Boot partition fsck off (`/etc/fstab` pass 0). Root is still checked.
 4. Only the services we use; `e2scrub_reap`, `keyboard-setup` and similar disabled.
 5. PipeWire socket-activated: it starts when something first plays sound.
-6. To measure: `disable_splash=1`, `initial_turbo`.
+6. Load the CardputerZero display and keyboard drivers before normal device discovery.
+   pupinUI draws the dark megaRF logo as soon as the internal display is ready.
 
 GPU memory: the image uses `gpu_mem=32` and `cma-64` with HDMI off. The boot test tries
 `gpu_mem=16` with the cut-down firmware (`start_cd.elf`, already kept) and `cma-32`, and
@@ -138,6 +139,11 @@ other memory, so shrinking it frees less than its size.
 
 Target: home screen about 6-8 s after the kernel starts. First boot on hardware: panel at
 7.8 s, `graphical.target` at 10.6 s (Findings).
+
+Warm reboot on the development CardputerZero (2026-12-09), timed from kernel start:
+LCD registration 7.59 → 6.68 s, first Home frame 10.31 → 8.31 s, and Home ready for input
+10.31 → 9.45 s. The logo was sent at 8.10 s. megaLink mirrors `/dev/fb_lcd` even when
+the earlier panel driver gets `fb1`.
 
 ## Power
 

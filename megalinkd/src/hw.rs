@@ -5,18 +5,41 @@ use megalink_server::{
     Keyboard as KeyboardBackend, Screen as ScreenBackend,
     chord::{ALT, CTRL, SHIFT, TAB},
 };
+use pupin_gfx::gfx::{H, W};
 use pupin_gfx::input::{REMOTE_KEYBOARD, map_key};
-use std::fs::{File, OpenOptions};
+use std::ffi::CStr;
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileExt;
+use std::time::{Duration, Instant};
 
-const FB: &str = "/dev/fb0";
 const TRANSFERS: &str = "/sys/bus/spi/devices/spi0.0/statistics/transfers";
 const LED: &str = "/sys/class/leds/ACT";
+const SCREEN_WAIT: Duration = Duration::from_secs(10);
+
+fn open_lcd() -> io::Result<(File, &'static CStr)> {
+    let open = |path: &CStr| File::open(std::ffi::OsStr::from_bytes(path.to_bytes()));
+    let lcd = c"/dev/fb_lcd";
+    match open(lcd) {
+        Ok(fb) => Ok((fb, lcd)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let size = fs::read_to_string("/sys/class/graphics/fb0/virtual_size");
+            let depth = fs::read_to_string("/sys/class/graphics/fb0/bits_per_pixel");
+            if size.is_ok_and(|s| s.trim() == format!("{W},{H}")) && depth.is_ok_and(|s| s.trim() == "16") {
+                let legacy = c"/dev/fb0";
+                return Ok((open(legacy)?, legacy));
+            }
+            Err(e)
+        }
+        Err(e) => Err(e),
+    }
+}
 
 pub struct Screen {
     fb: File,
+    path: &'static CStr,
     transfers: Option<File>,
     last_transfers: u64,
     inotify: Option<OwnedFd>,
@@ -25,13 +48,23 @@ pub struct Screen {
 
 impl Screen {
     pub fn open() -> io::Result<Screen> {
-        let fb = File::open(FB)?;
+        let until = Instant::now() + SCREEN_WAIT;
+        let (fb, path) = loop {
+            match open_lcd() {
+                Ok(screen) => break screen,
+                Err(e) if e.kind() == io::ErrorKind::NotFound && Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(e) => return Err(e),
+            }
+        };
         let transfers = File::open(TRANSFERS).ok();
         let backlight = pupin_gfx::sysfs::class("backlight")
             .into_iter()
             .find_map(|path| File::open(path.join("brightness")).ok());
         let mut s = Screen {
             fb,
+            path,
             transfers,
             last_transfers: 0,
             inotify: None,
@@ -100,7 +133,7 @@ impl ScreenBackend for Screen {
         // SAFETY: fd is the inotify descriptor just created.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         // SAFETY: a NUL-terminated path and a valid inotify descriptor.
-        if unsafe { libc::inotify_add_watch(fd.as_raw_fd(), c"/dev/fb0".as_ptr(), libc::IN_MODIFY) }
+        if unsafe { libc::inotify_add_watch(fd.as_raw_fd(), self.path.as_ptr(), libc::IN_MODIFY) }
             >= 0
         {
             self.inotify = Some(fd);

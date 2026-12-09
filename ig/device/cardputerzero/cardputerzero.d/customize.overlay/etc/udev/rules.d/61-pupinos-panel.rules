@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="graphics", KERNEL=="fb*", ATTR{name}=="panel-mipi-dbid", TEST=="device/reset", RUN+="/bin/chgrp video $sys$devpath/device/reset", RUN+="/bin/chmod g+w $sys$devpath/device/reset"
