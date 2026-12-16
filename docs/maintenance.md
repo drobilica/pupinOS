@@ -19,21 +19,6 @@ modules commit. Only the full image has a candidate manifest. Read
 and artifact hashes. Keep the manifest digest with the workflow run and board
 results. CI retains images for 60 days. An expired build needs new validation.
 
-## Release boundary
-
-The first target is 0.1.0 Columbia. Each subsequent compatible platform fix
-increments the patch number once, after review. Independent package and
-tooling changes keep their own versions. No automatic merge, tag, publication
-or installation occurs. Imager metadata references a future download.
-
-Before publication, verify the exact candidate on the board, including a
-customized Imager boot, a separate in-place upgrade and failed-trial recovery.
-Confirm peripheral health on the restored kernel. A successful CI build cannot
-prove recovery from same-ABI module replacement or live firmware updates.
-Existing Settings installations still run a full APT upgrade. Migrate them
-separately before offering protected upgrades. Keep the original image and
-matching kernel packages for recovery.
-
 ## Daily security reports
 
 The separate Security reports workflow compares the latest successful main
@@ -48,3 +33,18 @@ reports. Vulnerability matches produce annotations for release review. Scanner
 or database failures fail the job. Warnings about unmaintained dependencies
 are separate. Run `scripts/audit-locks.sh` with cargo-audit 0.23.0 to reproduce.
 No advisory triggers installation or changes the release version.
+
+## Release boundary
+
+The first target is 0.1.0 Columbia. Each subsequent compatible platform fix
+increments the patch number once, after review. Independent package and
+tooling changes keep their own versions. No automatic merge, tag, publication
+or installation occurs. Imager metadata references a future download.
+
+Before publication, verify the exact candidate on the board, including a
+customized Imager boot, a separate in-place upgrade and failed-trial recovery.
+Confirm peripheral health on the restored kernel. A successful CI build cannot
+prove recovery from same-ABI module replacement or live firmware updates.
+Existing Settings installations still run a full APT upgrade. Migrate them
+separately before offering protected upgrades. Keep the original image and
+matching kernel packages for recovery.

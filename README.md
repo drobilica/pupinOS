@@ -83,7 +83,8 @@ GitHub's arm64 runners.
 
 ## Flashing and first boot
 
-Use Raspberry Pi Imager 2.1 or newer with the pupinOS list:
+After the first approved release, use Raspberry Pi Imager 2.1 or newer with the
+pupinOS list. The public list is unavailable during validation.
 
 ```
 rpi-imager --repo https://drobilica.com/apt/imager.json
@@ -123,7 +124,7 @@ list, with the reason for each package, is in [docs/plan.md](docs/plan.md).
 - [x] driver package built from M5Stack's source
 - [x] first boot: grow the root partition, apply Imager's settings
 - [x] first image boots on hardware
-- [x] CI: packages, images, signed apt repo, releases with an Imager list
+- [x] CI: packages, images, signed apt repo and candidate Imager metadata
 - [x] daily check for new kernels and driver changes
 - [x] kernel updates through a one-boot trial
 - [ ] first release, clean reflash and the full hardware test

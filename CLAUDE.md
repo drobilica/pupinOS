@@ -10,8 +10,9 @@ for d in firstboot megalinkd pupin-system; do (cd $d && cargo test --locked && c
 for p in firstboot hw-zero megalink system; do packages/$p/build.sh; done && ./build.sh zero   # image, slow
 ```
 
-CI (`.github/workflows/build.yml`) builds the same on source changes, tags and manual runs;
-documentation-only changes skip the image. CI caches versioned drivers, Rust dependencies and
+CI (`.github/workflows/build.yml`) builds the same on source changes and manual runs.
+Tag publication is disabled during Columbia validation.
+Documentation-only changes skip the image. CI caches versioned drivers, Rust dependencies and
 image build downloads, but always generates a fresh image for a full build. Image changes
 require green CI and, once hardware tests start, a boot on the device.
 
