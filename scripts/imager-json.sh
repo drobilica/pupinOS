@@ -1,6 +1,6 @@
 #!/bin/bash
 # Writes out/imager.json, the Raspberry Pi Imager list for a released image.
-#   scripts/imager-json.sh <tag>    e.g. zero-2026.12.1
+#   scripts/imager-json.sh <tag>    e.g. zero-0.1.0
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tag=$1

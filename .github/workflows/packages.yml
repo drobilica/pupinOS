@@ -1,62 +1,94 @@
-name: packages
+name: Upstream maintenance
 
 on:
   schedule:
     - cron: '41 4 * * 1'
+    - cron: '41 4 * * 0,2-6'
   workflow_dispatch:
     inputs:
-      force:
-        description: Build and publish even if nothing changed
+      rehearse:
+        description: Build isolated hardware candidates even if unchanged
         type: boolean
         default: false
 
 permissions:
-  contents: write
-  issues: write
+  contents: read
 
 jobs:
-  packages:
+  inventory:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      kabi: ${{ steps.check.outputs.kabi }}
+      kver: ${{ steps.check.outputs.kver }}
+      hver: ${{ steps.check.outputs.hver }}
+      m5: ${{ steps.check.outputs.m5 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/maintenance.sh
+          cat out/maintenance/hardware.txt >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: upstream-report
+          path: out/maintenance
+          retention-days: 30
+
+  hardware:
+    needs: inventory
+    if: inputs.rehearse || needs.inventory.outputs.build == 'true'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - id: check
-        shell: bash
+        with:
+          persist-credentials: false
+      - name: Build for review only
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: scripts/check-updates.sh | tee -a "$GITHUB_OUTPUT"
-      - name: build
-        if: steps.check.outputs.build == 'true' || inputs.force
-        env:
-          M5_REF: ${{ steps.check.outputs.m5 }}
-        run: packages/hw-zero/build.sh "${{ steps.check.outputs.kabi }}"
-      - name: publish (drobilica.com/apt picks it up within the hour)
-        if: steps.check.outputs.build == 'true' || inputs.force
-        env:
-          GH_TOKEN: ${{ github.token }}
+          M5_REF: ${{ needs.inventory.outputs.m5 }}
+          KERNEL_IMAGE_VERSION: ${{ needs.inventory.outputs.kver }}
+          KERNEL_HEADER_VERSION: ${{ needs.inventory.outputs.hver }}
+          KABI: ${{ needs.inventory.outputs.kabi }}
         run: |
-          if ! gh release view packages >/dev/null 2>&1; then
-            gh release create packages --title "Packages" --latest=false \
-              --notes "Driver and kernel packages for drobilica.com/apt, rebuilt weekly when Raspberry Pi's kernel or M5Stack's drivers change."
-          fi
-          gh release upload packages --clobber out/debs/*.deb
-          for a in $(gh release view packages --json assets --jq '.assets[].name'); do
-            [ -e "out/debs/$a" ] || gh release delete-asset packages "$a" -y
-          done
-      - name: refresh APT
-        if: steps.check.outputs.build == 'true' || inputs.force
-        env:
-          GH_TOKEN: ${{ secrets.GH_APT_TOKEN }}
+          packages/hw-zero/build.sh "$KABI"
+          cd out/debs
+          sha256sum *.deb > SHA256SUMS
+      - uses: actions/upload-artifact@v5
+        with:
+          name: hardware-review
+          path: out/debs
+          retention-days: 30
+
+  rust:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 4 * * 1'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [firstboot, megalinkd, pupin-system]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Prepare compatible dependency patch
+        working-directory: ${{ matrix.project }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "GH_APT_TOKEN not configured; scheduled APT refresh remains enabled"
-          else
-            timeout 30 gh api -X POST repos/drobilica/apt/dispatches -f event_type=publish
-          fi
-      - name: report a failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue create --title "Package build failed: kernel ${{ steps.check.outputs.kabi }}, M5 ${{ steps.check.outputs.m5 }}" \
-            --body "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          cargo update
+          if git diff --quiet -- Cargo.lock; then exit 0; fi
+          cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
+          git diff -- Cargo.lock > ../dependencies.patch
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.project }}-dependencies
+          path: dependencies.patch
+          if-no-files-found: ignore
+          retention-days: 30

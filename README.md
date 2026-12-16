@@ -5,8 +5,8 @@ doesn't use, and a home screen that's up in seconds.
 
 The first edition, **zero**, is for the M5Stack CardputerZero (Raspberry Pi CM0).
 
-> **Status:** first booted on hardware on 2026-12-04. Releases come from `zero-*` tags; the first
-> is not out yet.
+> **Status:** first booted on hardware on 2026-12-04. The first preview, **0.1.0 Columbia**,
+> is in testing.
 
 ## Why
 
@@ -43,7 +43,7 @@ flowchart LR
 - **Safe kernel updates.** A new kernel boots once with the firmware's `tryboot`; it is kept
   only if the screen and keyboard come up.
 - **Built in the open.** CI on GitHub's arm64 runners builds the packages and images, and
-  rebuilds the drivers weekly for new kernels.
+  checks the upstream kernel and drivers daily.
 
 ## Build
 
@@ -69,16 +69,17 @@ GitHub's arm64 runners.
 | `ig/image/pupinos-mbr/` | disk layout: MBR, FAT boot + ext4 root, by PARTUUID |
 | `packages/hw-zero/` | M5Stack drivers built from source for the current kernel |
 | `firstboot/` | `pupinos-firstboot`: grows the root filesystem, makes SSH host keys and applies Raspberry Pi Imager settings at first boot |
-| `scripts/` | container build, Imager list, weekly kernel and driver check |
+| `scripts/` | container build, Imager list, daily kernel and driver check |
 
 ## Releases and updates
 
-- **Images:** a tag `zero-YYYY.MM.N` publishes `pupinOS-zero-YYYY.MM.N.img.zst` and
-  `imager.json` on the [releases page](https://github.com/drobilica/pupinOS/releases).
-- **Packages:** [drobilica.com/apt](https://github.com/drobilica/apt), signed, set up in the
-  image. Settings → Updates installs them.
-- **Kernel and drivers:** a weekly job builds the driver package for each new Raspberry Pi
-  kernel and each change in M5Stack's drivers and publishes it.
+- **Images** are review artifacts. Each full CI build includes an image, candidate
+  manifest, Imager metadata and packages. Tag pushes cannot publish images.
+- **Packages** come from the [signed APT repository](https://github.com/drobilica/apt).
+  Settings → Updates uses all configured sources.
+- **Maintenance** checks signed indexes daily, prepares hardware artifacts when
+  inputs change and tests Cargo updates weekly. No job uploads to the package feed.
+  See the [maintenance procedure](docs/maintenance.md).
 
 ## Flashing and first boot
 
@@ -123,7 +124,7 @@ list, with the reason for each package, is in [docs/plan.md](docs/plan.md).
 - [x] first boot: grow the root partition, apply Imager's settings
 - [x] first image boots on hardware
 - [x] CI: packages, images, signed apt repo, releases with an Imager list
-- [x] weekly check for new kernels and driver changes
+- [x] daily check for new kernels and driver changes
 - [x] kernel updates through a one-boot trial
 - [ ] first release, clean reflash and the full hardware test
 - [ ] app installer (pupinOS apps and M5's CardputerZero Hub)

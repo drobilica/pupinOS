@@ -85,7 +85,7 @@ commit) against the current Raspberry Pi kernel:
 - `pupinos-kernel-zero`: metapackage, `Depends: linux-image-<abi> (= exact version),
   pupinos-hw-zero-<abi>`. The kernel only moves together with matching drivers.
 
-Image builds use the M5 commit in `packages/hw-zero/m5.ref`; the weekly job builds M5's
+Image builds use the M5 commit in `packages/hw-zero/m5.ref`; the daily job builds M5's
 newest. We follow Raspberry Pi's current kernel; no kernel archive is kept. If a new kernel breaks
 M5's drivers, the metapackage holds devices on the last working one, which stays on
 Raspberry Pi's server for a long time. Published images contain their kernel.
@@ -170,7 +170,7 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
 
 - Settings → Updates runs apt against `https://drobilica.com/apt`.
 - pupinUI (the home screen) is a normal package, `pupinui`, built in its own repo and
-  published to the apt repo. Each image pins the version it ships; after that it updates
+  published to the apt repo. Each build resolves the current APT version; after that it updates
   with apt like everything else.
 - Kernel updates: the new kernel and driver package install next to the old ones,
   `tryboot.txt` selects them for one boot, and they are promoted only if the screen and
@@ -182,22 +182,15 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
 - CI builds the driver package and kernel metapackage for the current Raspberry Pi kernel,
   then the image.
 - **Apt repo:** its own public repo `drobilica/apt`, served by GitHub Pages at
-  `drobilica.com/apt`. Package CI in pupinOS and pupinUI pushes to it. Signed with an
+  `drobilica.com/apt`. The APT publisher checks approved OS assets before signing. Signed with an
   ed25519 OpenPGP key kept as a GitHub secret (with an offline backup); the public key is in
   the image.
-- **Releases:** pushing a tag (`zero-YYYY.MM.N`) builds the image and publishes
-  `pupinOS-zero-YYYY.MM.N.img.zst` on GitHub Releases. Between releases, devices update
-  through apt.
-- **Raspberry Pi Imager list:** each release carries `imager.json` (`scripts/imager-json.sh`);
-  the apt repo serves the newest at `drobilica.com/apt/imager.json`. Opened with
-  `rpi-imager --repo <url>`, it lists pupinOS with settings support. The entry needs
-  `"init_format": "cloudinit"` and `devices` tags, and the file an `imager.devices` list with a
-  CardputerZero entry; Imager 2.x shows no device otherwise.
-- **Weekly job** (`packages.yml`): `scripts/check-updates.sh` compares Raspberry Pi's newest
-  kernel and M5's newest driver commit with what drobilica.com/apt has, and when either is
-  new builds the driver and kernel packages into the `packages` release, which the apt repo
-  picks up. Published automatically; an issue is opened if the build fails. tryboot rolls back
-  a bad kernel, but a driver-only update for the running kernel replaces its modules in place.
+- **Columbia** uses semantic versions. [Maintenance](maintenance.md) prepares
+  candidates and records installed packages. Publication is disabled during validation.
+  The existing hardware packages remain available through signed APT.
+- CI checks the signed Raspberry Pi and Pupin indexes daily. Weekly Rust patches
+  and hardware builds stay in CI. Kernel trials do not cover in-place driver
+  replacement or live firmware changes.
 
 ## Home screen v1
 
@@ -322,7 +315,7 @@ made it `fb1`. A boot progress screen needs the panel up from the initramfs or b
 Done: the `cardputerzero` layer, M5 drivers built from source and packaged, first-boot
 setup (grow root, host keys, Imager settings), CI image build, USB debugging, pupinUI and
 the apt source in the image (system service, crash fallback), the signed apt repo, kernel
-updates through tryboot (`kernel-trial`), `updates`, releases with an Imager list, the weekly
+updates through tryboot (`kernel-trial`), `updates`, Imager metadata, the daily
 kernel and driver build, pupinUI 0.4.0 (Wi-Fi, Bluetooth, Sound, Updates, Ext/Grove 5V, Reset,
 self-test, Terminal, lock, Wi-Fi idle-off), megaLink (`pupinos-megalink`), the engine host
 `pupin-system` with the power, display, Wi-Fi and Bluetooth engines (`pupinos-system`:
@@ -356,8 +349,7 @@ On that boot, systemd reported 2.847 s in the kernel and 7.527 s in userspace. T
 started at 6.977 s in the monotonic journal. The customized Imager flow and first public release
 remain open.
 
-1. Image: push a tag `zero-2026.12.1`; its release has the `.img.zst`, `.sha256` and
-   `imager.json`, served at `drobilica.com/apt/imager.json` within the hour.
+1. Verify the exact Columbia candidate image, checksums, package list and Imager metadata before release.
 2. Flash with Raspberry Pi Imager 2.1 or newer: `rpi-imager --repo
    https://drobilica.com/apt/imager.json` and fill in the settings, or `--cli` with own
    `user-data` and `network-config`. Check `user-data` and `network-config` are on the boot

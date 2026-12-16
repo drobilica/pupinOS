@@ -3,7 +3,6 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ['zero-*']
   pull_request:
   workflow_dispatch:
 
@@ -37,6 +36,7 @@ jobs:
             megalinkd -> target
             pupin-system -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: python3 -B tests/upstream.py
       - run: tests/ci-changes.sh && tests/ble-wake-config.sh
       - run: cd firstboot && cargo test --locked
       - run: cd firstboot && cargo clippy --all-targets --locked -- -D warnings
@@ -102,8 +102,11 @@ jobs:
         env:
           PUPINOS_BUILD_CACHE: 1
         run: |
-          case "$GITHUB_REF" in refs/tags/zero-*) export PUPINOS_VERSION=${GITHUB_REF_NAME#zero-} ;; esac
+          PUPINOS_VERSION="$(jq -er .version release.json)"
+          export PUPINOS_VERSION
           ./build.sh zero
+          scripts/imager-json.sh "zero-$PUPINOS_VERSION"
+          python3 -B scripts/candidate.py out "${{ steps.kernel.outputs.hver }}"
       - name: prepare cache
         run: |
           sudo chown -R "$(id -u):$(id -g)" cache/builder-apt cache/image-apt work/cache
@@ -121,36 +124,8 @@ jobs:
           name: pupinOS-zero
           path: |
             out/*.img.zst
+            out/*.json
             out/*.sha256
             out/debs/*.deb
-          retention-days: 14
+          retention-days: 60
           compression-level: 0
-  release:
-    needs: [test, image]
-    if: startsWith(github.ref, 'refs/tags/zero-')
-    runs-on: ubuntu-26.04-arm
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with:
-          name: pupinOS-zero
-          path: out
-      - run: command -v zstd || (sudo apt-get update -qq && sudo apt-get install -y -qq zstd)
-      - name: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          scripts/imager-json.sh "$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" --title "pupinOS ${GITHUB_REF_NAME#zero-}" --generate-notes \
-            out/*.img.zst out/*.sha256 out/imager.json out/debs/*.deb
-      - name: refresh APT
-        env:
-          GH_TOKEN: ${{ secrets.GH_APT_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "GH_APT_TOKEN not configured; scheduled APT refresh remains enabled"
-          else
-            timeout 30 gh api -X POST repos/drobilica/apt/dispatches -f event_type=publish
-          fi
