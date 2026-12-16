@@ -8,7 +8,7 @@ repository = "https://github.com/drobilica/pupinOS"
 
 [dependencies]
 megalink-server = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.19.1", features = ["secure"] }
-pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.19.1", default-features = false }
+pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.4", default-features = false }
 pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v0.19.1" }
 libc = "0.2"
 
