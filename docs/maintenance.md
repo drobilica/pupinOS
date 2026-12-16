@@ -33,3 +33,28 @@ prove recovery from same-ABI module replacement or live firmware updates.
 Existing Settings installations still run a full APT upgrade. Migrate them
 separately before offering protected upgrades. Keep the original image and
 matching kernel packages for recovery.
+
+## Device validation branch
+
+The updater is a standalone package. The release package records the platform
+baseline in `/usr/lib/pupinos/release.json` and requires the updater and service
+versions shipped with Columbia. The release version describes a baseline.
+Use dpkg and the running kernel for diagnostics.
+
+For existing development installations, the owner must verify the updater's
+SHA-256 against the reviewed artifact manifest before running
+`scripts/bootstrap-updater.sh DEB SHA256` as root on an idle ARM64 board.
+This installs only the updater. Keep Settings closed during migration. Never
+use an unrestricted upgrade to install this protection. Verify a new Settings
+check and the held package list before any further migration. Existing devices
+without a supported migration path require a separately authorized reflash.
+
+Settings applies ordinary upgrades without removals or new dependencies.
+It holds kernel, firmware and pupinOS packages, including the updater itself.
+The install hook checks the actual files against the preview. Independent
+administrator commands use their own APT policy. Platform updates stay manual
+until an authenticated set of boot packages and recovery have been verified.
+
+Run `tests/release.sh` with apt-utils and GnuPG. A temporary signed file
+repository and disposable dpkg database exercise firmware holds, preview
+changes, content mismatches and a second check after an ordinary upgrade.

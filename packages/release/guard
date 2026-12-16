@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C
+D=/run/pupinos-updates
+allowed() {
+    case "${1%%:*}" in
+        linux-image*|linux-headers*|linux-modules*|linux-base|firmware-*|raspi-*|raspberrypi-*|rpi-*|bluez-firmware|initramfs-*|flash-kernel|u-boot*|pupinos-*)
+            echo "Held for platform review: $1" >&2
+            return 1 ;;
+    esac
+}
+
+case "${1:-}" in
+    plan)
+        while read -r package version; do
+            allowed "$package"
+            info=$(apt-cache show "$package=$version")
+            hash=$(printf '%s\n' "$info" | awk '/^SHA256: /{print $2}' | sort -u)
+            case "$hash" in *[!0-9a-f]*) exit 1 ;; esac
+            [ "${#hash}" -eq 64 ]
+            printf '%s %s %s\n' "${package%%:*}" "$version" "$hash"
+        done ;;
+    '')
+        while IFS= read -r file; do
+            package=$(dpkg-deb -f "$file" Package)
+            allowed "$package"
+            version=$(dpkg-deb -f "$file" Version)
+            hash=$(sha256sum "$file")
+            grep -Fqx -- "$package $version ${hash%% *}" "$D/approved" || {
+                echo "Update changed since preview: $package" >&2
+                exit 1
+            }
+        done ;;
+    *) exit 2 ;;
+esac

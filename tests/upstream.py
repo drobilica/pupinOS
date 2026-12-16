@@ -16,7 +16,7 @@ PI = [dict(Package='linux-' + kind + '-' + ABI, Version='1:6.18.65-1+rpt1')
       for kind in ('image', 'headers')]
 META = dict(Package='pupinos-kernel-zero', Version='1',
             Depends=f'linux-image-{ABI} (= 1:6.18.65-1+rpt1), pupinos-hw-zero-{ABI} (>= 1)')
-HW = {'Package': 'pupinos-hw-zero-' + ABI, 'Version': '1-4', 'X-M5-Commit': M5}
+HW = {'Package': 'pupinos-hw-zero-' + ABI, 'Version': '1-5', 'X-M5-Commit': M5}
 
 
 class Resolve(unittest.TestCase):
@@ -42,7 +42,7 @@ class Resolve(unittest.TestCase):
                 u.compare(dict(u.kernel(PI), kver='2'), data, M5)
 
     def test_version_order(self):
-        self.assertEqual(u.newest([dict(HW, Version='1-4~rc1'), HW], HW['Package']), HW)
+        self.assertEqual(u.newest([dict(HW, Version='1-5~rc1'), HW], HW['Package']), HW)
         with self.assertRaises(ValueError):
             u.kernel([PI[0], dict(PI[1], Version='2')])
 

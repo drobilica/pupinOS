@@ -101,11 +101,12 @@ mmdebstrap:
     - |-
       set -eu
       debs="$SRCROOT/../out/debs"
-      for p in pupinos-kernel-zero pupinos-hw-zero- pupinos-firstboot pupinos-megalink pupinos-system; do
+      for p in pupinos-kernel-zero pupinos-hw-zero- pupinos-firstboot pupinos-megalink pupinos-system pupinos-updater pupinos-release; do
         ls "$debs/$p"*.deb >/dev/null 2>&1 || { echo "missing $debs/$p*.deb: run packages/*/build.sh first" >&2; exit 1; }
       done
       mkdir -p "$1/tmp/pupinos-debs"
       cp "$debs"/*.deb "$1/tmp/pupinos-debs/"
+      mv "$1"/tmp/pupinos-debs/pupinos-release_*.deb "$1/tmp/release.deb"
       chroot "$1" sh -c 'apt-get install -y --no-install-recommends /tmp/pupinos-debs/*.deb'
       rm -rf "$1/tmp/pupinos-debs"
       if chroot "$1" dpkg-query -W -f='${Status}' initramfs-tools 2>/dev/null | grep -q 'ok installed'; then
@@ -119,7 +120,8 @@ mmdebstrap:
       Components: main
       Signed-By: /usr/share/keyrings/pupinos-archive-keyring.pgp
       EOF
-      chroot "$1" sh -c 'apt-get update && apt-get install -y --no-install-recommends pupinui'
+      chroot "$1" sh -c 'apt-get update && apt-get install -y --no-install-recommends pupinui /tmp/release.deb'
+      rm -f "$1/tmp/release.deb"
       # 7.5-15 ms for BT keyboards; the latency lets them sleep while no key is pressed.
       sed -i 's/^#MinConnectionInterval=$/MinConnectionInterval=6/; s/^#MaxConnectionInterval=$/MaxConnectionInterval=12/; s/^#ConnectionLatency=$/ConnectionLatency=30/; s/^#ConnectionSupervisionTimeout=$/ConnectionSupervisionTimeout=200/' "$1/etc/bluetooth/main.conf"
       [ "$(grep -cE '^(MinConnectionInterval=6|MaxConnectionInterval=12|ConnectionLatency=30|ConnectionSupervisionTimeout=200)$' "$1/etc/bluetooth/main.conf")" = 4 ] || { echo "bluetooth main.conf not set" >&2; exit 1; }

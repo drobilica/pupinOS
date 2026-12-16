@@ -3,15 +3,35 @@ set -eu
 UNIT=pupinos-updates
 D=/run/pupinos-updates
 LOCK="-o DPkg::Lock::Timeout=120"
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+GUARD=/usr/lib/pupinos/guard
+umask 022
 
 busy() { case $(systemctl is-active "$UNIT" 2>/dev/null) in active | activating | deactivating) return 0 ;; esac; return 1; }
 
 ui_version() { dpkg-query -W -f='${Version}' pupinui 2>/dev/null || true; }
 
-pending() {
-    plan=$(apt-get -s -o Debug::NoLocking=1 dist-upgrade) || return 1
-    printf '%s\n' "$plan" | awk '/^Inst / { count++ } END { print count + 0 }'
+preview() {
+    audit=$(dpkg --audit) || return 1
+    [ -z "$audit" ] || { echo "Incomplete package transaction" >&2; return 1; }
+    mkdir -p "$D/preferences" || return 1
+    cat > "$D/preferences/00-protected" <<'PINS' || return 1
+Package: linux-image* linux-headers* linux-modules* linux-base firmware-* raspi-* raspberrypi-* rpi-* bluez-firmware initramfs-* flash-kernel u-boot* pupinos-*
+Pin: version *
+Pin-Priority: -1
+PINS
+    for file in /etc/apt/preferences.d/*; do
+        [ ! -f "$file" ] || ln -sf "$file" "$D/preferences/" || return 1
+    done
+    apt-get -s --no-remove -o Dir::Etc::preferencesparts="$D/preferences" upgrade > "$D/simulation" || return 1
+    awk '/^Inst / {
+        name=$2
+        installs[name]=1
+        if (!sub(/^[^(]*[(]/,"")) exit 1
+        print name, $1
+    } /^Conf / && !($2 in installs) {exit 1} /^Remv / {exit 1}' "$D/simulation" > "$D/versions" || return 1
+    "$GUARD" plan < "$D/versions" > "$D/current" || return 1
+    wc -l < "$D/current"
 }
 
 kernel() { dpkg-query -W -f='${Package} ${Version}\n' 'linux-image-*' pupinos-kernel-zero 'pupinos-hw-zero-*' 2>/dev/null || true; }
@@ -20,25 +40,33 @@ result() { printf 'state=%s\ncount=%s\nreboot=%s\nui=%s\n' "$1" "$2" "$3" "$4" >
 
 run() {
     if [ "$1" = check ]; then
-        if apt-get $LOCK -o APT::Update::Error-Mode=any update && count=$(pending); then
+        rm -f "$D/approved"
+        if apt-get $LOCK -o APT::Update::Error-Mode=any update && count=$(preview); then
+            cp "$D/current" "$D/approved"
             result checked "$count" no no
         else
             result failed 0 no no
         fi
         return
     fi
+    if ! preview >/dev/null || ! cmp -s "$D/current" "$D/approved"; then
+        echo "Updates changed. Check again."
+        result failed 0 no no
+        return
+    fi
     before=$(ui_version)
     kbefore=$(kernel)
-    if apt-get $LOCK -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade; then
+    if apt-get $LOCK -y --no-remove -o Dir::Etc::preferencesparts="$D/preferences" \
+        -o DPkg::Pre-Install-Pkgs::="$GUARD" -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade; then
         ui=no; [ "$(ui_version)" = "$before" ] || ui=yes
         reboot=no; [ "$(kernel)" = "$kbefore" ] || reboot=yes
-        if count=$(pending); then
+        if count=$(preview); then
             result installed "$count" "$reboot" "$ui"
         else
             result failed 0 "$reboot" "$ui"
         fi
     else
-        count=$(pending) || count=0
+        count=$(preview) || count=0
         result failed "$count" no no
     fi
 }

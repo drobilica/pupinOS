@@ -38,15 +38,17 @@ def main(out):
     image, = out.glob('*.img.zst')
     packages = installed(image)
     for package in ('pupinui', 'pupinos-megalink', 'pupinos-firstboot', 'pupinos-system',
-                    'pupinos-kernel-zero', 'raspi-firmware'):
+                    'pupinos-kernel-zero', 'raspi-firmware', 'pupinos-updater', 'pupinos-release'):
         require(package in packages, f'missing {package}')
     files = [image, Path(str(image) + '.sha256'), out / 'imager.json']
+    expected = {p for p in packages if p.startswith('pupinos-')}
     for deb in sorted((out / 'debs').glob('*.deb')):
         name = run('dpkg-deb', '-f', deb, 'Package').decode().strip()
         version = run('dpkg-deb', '-f', deb, 'Version').decode().strip()
         require(packages.get(name) == version, f'unexpected installed version of {name}')
+        expected.remove(name)
         files.append(deb)
-    require(len(files) >= 8, 'missing package artifacts')
+    require(not expected, f'missing package artifacts {expected}')
     manifest = dict(release=json.loads(Path('release.json').read_text()),
                     source=run('git', 'rev-parse', 'HEAD').decode().strip(),
                     builder=Path('rpi-image-gen.ref').read_text().strip(),
