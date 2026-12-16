@@ -40,7 +40,7 @@ jobs:
     needs: verify
     if: needs.verify.outputs.number != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: write
       pull-requests: read
@@ -68,14 +68,17 @@ jobs:
           gh api --method PATCH "$repo/git/refs/heads/main" -f sha="$TESTED" -F force=false --silent
           echo "Merged #$PR at $TESTED" >> "$GITHUB_STEP_SUMMARY"
           gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
-          for attempt in {1..24}; do
-            run=$(gh api "$repo/actions/workflows/build.yml/runs?event=workflow_dispatch&branch=main&head_sha=$TESTED" --jq '.workflow_runs[0].id // empty')
-            if [[ -n "$run" ]]; then
-              gh run watch "$run" --repo "$GITHUB_REPOSITORY" --exit-status --interval 12
-              gh api "$repo/pulls/$PR" --jq .merged | grep -qx true
+          runs="$repo/actions/workflows/build.yml/runs?event=workflow_dispatch&branch=main&head_sha=$TESTED"
+          deadline=$((SECONDS + 1200))
+          while (( SECONDS < deadline )); do
+            run=$(timeout 30 gh api "$runs" --jq '.workflow_runs[0]') || { sleep 15; continue; }
+            jq -c '{id,head_sha,status,conclusion}' <<< "$run"
+            if jq -e '.status == "completed"' <<< "$run" >/dev/null; then
+              jq -e '.head_sha == env.TESTED and .conclusion == "success"' <<< "$run"
+              timeout 30 gh api "$repo/pulls/$PR" | jq -e '.merged and .merge_commit_sha == env.TESTED'
               exit 0
             fi
-            sleep 5
+            sleep 15
           done
-          echo "No main build found for $TESTED" >&2
+          echo "Timed out waiting for main build at $TESTED" >&2
           exit 1
