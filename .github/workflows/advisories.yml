@@ -1,0 +1,61 @@
+name: Security reports
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify cargo-audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download cargo-audit/v0.23.0 -R rustsec/rustsec -p 'cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz' -O audit.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz' | sha256sum -c -
+          tar xzf audit.tgz --strip-components=1 --wildcards '*/cargo-audit'
+      - name: Check locked dependencies against RustSec
+        shell: bash
+        run: PATH="$PWD:$PATH" scripts/audit-locks.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: rustsec
+          path: out/advisories
+
+  debian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select latest successful main build with an image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=os-inventory&per_page=100" --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | .workflow_run.id' | sort -nr > runs
+          while read -r id; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq 'select(.conclusion=="success" and .path==".github/workflows/build.yml" and .head_repository.full_name==.repository.full_name and (.event=="push" or .event=="workflow_dispatch")) | .head_sha')
+            if [[ -n "$sha" ]]; then
+              gh run download "$id" -n os-inventory -D inventory
+              echo "SOURCE=$sha" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done < runs
+          echo 'No verified inventory available' >&2
+          exit 1
+      - name: Compare signed trixie-security index
+        shell: bash
+        run: |
+          docker run --rm debian:trixie cat /usr/share/keyrings/debian-archive-keyring.gpg > debian.gpg
+          python3 -B scripts/security-report.py inventory/candidate.json "$SOURCE" debian.gpg | tee -a "$GITHUB_STEP_SUMMARY"

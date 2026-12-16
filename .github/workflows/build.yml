@@ -107,6 +107,12 @@ jobs:
           ./build.sh zero
           scripts/imager-json.sh "zero-$PUPINOS_VERSION"
           python3 -B scripts/candidate.py out "${{ steps.kernel.outputs.hver }}"
+      - uses: actions/upload-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: os-inventory
+          path: out/candidate.json
+          retention-days: 60
       - name: prepare cache
         run: |
           sudo chown -R "$(id -u):$(id -g)" cache/builder-apt cache/image-apt work/cache

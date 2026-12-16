@@ -46,6 +46,16 @@ class Resolve(unittest.TestCase):
         with self.assertRaises(ValueError):
             u.kernel([PI[0], dict(PI[1], Version='2')])
 
+    def test_security_suite(self):
+        now = datetime.now(timezone.utc)
+        path = 'main/binary-arm64/Packages.xz'
+        data = u.lzma.compress(b'Package: example\nVersion: 2\n')
+        release = (f'Codename: trixie-security\nArchitectures: arm64\nDate: {format_datetime(now)}\n'
+                   f'SHA256:\n {hashlib.sha256(data).hexdigest()} {len(data)} {path}')
+        self.assertEqual(u.decode(release, data, now, 'trixie-security', path)[0]['Version'], '2')
+        with self.assertRaises(ValueError):
+            u.decode(release, data, now, 'trixie', path)
+
     def test_index_integrity(self):
         now = datetime.now(timezone.utc)
         data = gzip.compress(b'Package: test\nVersion: 1\n')

@@ -33,3 +33,18 @@ prove recovery from same-ABI module replacement or live firmware updates.
 Existing Settings installations still run a full APT upgrade. Migrate them
 separately before offering protected upgrades. Keep the original image and
 matching kernel packages for recovery.
+
+## Daily security reports
+
+The separate Security reports workflow compares the latest successful main
+image inventory with Debian's signed trixie-security main ARM64 index. A newer
+Debian binary needs review against Raspberry Pi backports and distribution
+pins. This does not inspect installed devices or cover vendor advisories.
+After 60 days without a successful image run the inventory expires. Run the
+main build manually to refresh it. Missing inventories fail the Debian job.
+
+The RustSec job checks all three lockfiles for Linux ARM64 and retains its JSON
+reports. Vulnerability matches produce annotations for release review. Scanner
+or database failures fail the job. Warnings about unmaintained dependencies
+are separate. Run `scripts/audit-locks.sh` with cargo-audit 0.23.0 to reproduce.
+No advisory triggers installation or changes the release version.

@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 import gzip
 import hashlib
+import lzma
 from pathlib import Path
 import re
 import subprocess
@@ -34,31 +35,30 @@ def records(data):
                        if not line.startswith((' ', '\t')) and ': ' in line)
 
 
-def decode(release, index, now):
+def decode(release, index, now, suite='trixie', path='main/binary-arm64/Packages.gz'):
     fields = next(records(release))
-    require(fields.get('Codename') == 'trixie' and 'arm64' in fields.get('Architectures', '').split(),
+    require(fields.get('Codename') == suite and 'arm64' in fields.get('Architectures', '').split(),
             'unexpected distribution or architecture')
     age = now - parsedate_to_datetime(fields['Date'])
     require(-timedelta(hours=1) <= age <= timedelta(days=30), 'stale or future index')
     if 'Valid-Until' in fields:
         require(now < parsedate_to_datetime(fields['Valid-Until']), 'expired index')
-    path = 'main/binary-arm64/Packages.gz'
     expected = [hashlib.sha256(index).hexdigest(), str(len(index)), path]
     require(expected in [line.split() for line in release.splitlines()], 'index checksum mismatch')
-    packages = list(records(gzip.decompress(index).decode()))
+    decompress = gzip.decompress if path.endswith('.gz') else lzma.decompress
+    packages = list(records(decompress(index).decode()))
     require(packages and all('Package' in p and 'Version' in p for p in packages),
             'empty or incomplete package index')
     return packages
 
 
-def archive(base, key):
-    url = base + '/dists/trixie/'
+def archive(base, key, suite='trixie', path='main/binary-arm64/Packages.gz'):
+    url = f'{base}/dists/{suite}/'
     with tempfile.TemporaryDirectory() as tmp:
         signed = Path(tmp) / 'InRelease'
         signed.write_bytes(fetch(url + 'InRelease'))
         release = run('gpgv', '--keyring', ROOT / 'keys' / key, '--output', '-', signed)
-    return decode(release.decode(), fetch(url + 'main/binary-arm64/Packages.gz'),
-                  datetime.now(timezone.utc))
+    return decode(release.decode(), fetch(url + path), datetime.now(timezone.utc), suite, path)
 
 
 def compare_versions(a, op, b):
