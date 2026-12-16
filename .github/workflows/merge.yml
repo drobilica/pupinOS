@@ -1,0 +1,81 @@
+name: Merge tested dependency patches
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  verify:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/cargo/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.policy.outputs.number }}
+      head: ${{ steps.policy.outputs.head }}
+      base: ${{ steps.policy.outputs.base }}
+      merge: ${{ steps.policy.outputs.merge }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/merge_policy.py
+
+  merge:
+    needs: verify
+    if: needs.verify.outputs.number != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: write
+    steps:
+      - name: Merge the checked PR and request main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.verify.outputs.number }}
+          HEAD_SHA: ${{ needs.verify.outputs.head }}
+          BASE_SHA: ${{ needs.verify.outputs.base }}
+          TESTED: ${{ needs.verify.outputs.merge }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/pulls/$PR" | jq -e '
+            .head.sha == env.HEAD_SHA and .base.sha == env.BASE_SHA and
+            .merge_commit_sha == env.TESTED and .mergeable_state == "clean" and
+            .state == "open" and (.draft | not) and
+            (.requested_reviewers + .requested_teams | length == 0) and
+            all(.labels[]; (.name | ascii_downcase) != "hold" and (.name | ascii_downcase) != "do-not-merge")'
+          gh api "$repo/pulls/$PR/reviews" | jq -e 'length == 0'
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$BASE_SHA"
+          gh api "$repo/branches/main" | jq -e '.protected == false and .commit.sha == env.BASE_SHA'
+          # Fast-forward only to GitHub's tested two-parent merge. A concurrent push must fail.
+          gh api --method PATCH "$repo/git/refs/heads/main" -f sha="$TESTED" -F force=false --silent
+          echo "Merged #$PR at $TESTED" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main
+          for attempt in {1..24}; do
+            run=$(gh api "$repo/actions/workflows/build.yml/runs?event=workflow_dispatch&branch=main&head_sha=$TESTED" --jq '.workflow_runs[0].id // empty')
+            if [[ -n "$run" ]]; then
+              gh run watch "$run" --repo "$GITHUB_REPOSITORY" --exit-status --interval 12
+              gh api "$repo/pulls/$PR" --jq .merged | grep -qx true
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "No main build found for $TESTED" >&2
+          exit 1

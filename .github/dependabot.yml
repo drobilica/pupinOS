@@ -1,0 +1,28 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories:
+      - /firstboot
+      - /megalinkd
+      - /pupin-system
+    schedule:
+      interval: weekly
+      day: monday
+    allow:
+      - dependency-type: all
+    groups:
+      utilities:
+        patterns: [autocfg, memchr, serde, serde_core, serde_derive, zlib-rs]
+        update-types: [patch]
+      other-compatible:
+        patterns: ["*"]
+        update-types: [patch, minor]
+    open-pull-requests-limit: 6
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

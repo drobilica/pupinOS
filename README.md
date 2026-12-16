@@ -78,7 +78,9 @@ GitHub's arm64 runners.
 - **Packages** come from the [signed APT repository](https://github.com/drobilica/apt).
   Settings → Updates uses all configured sources.
 - **Maintenance** checks signed indexes daily, prepares hardware artifacts when
-  inputs change and tests Cargo updates weekly. No job uploads to the package feed.
+  inputs change and tests Cargo updates weekly. Dependabot opens Cargo and
+  Actions PRs. Only eligible Rust utility patches can merge automatically.
+  No job uploads to the package feed.
   See the [maintenance procedure](docs/maintenance.md).
 
 ## Flashing and first boot

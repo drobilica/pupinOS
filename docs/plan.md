@@ -189,7 +189,8 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
   candidates and records installed packages. Publication is disabled during validation.
   The existing hardware packages remain available through signed APT.
 - CI checks the signed Raspberry Pi and Pupin indexes daily. Weekly Rust patches
-  and hardware builds stay in CI. Kernel trials do not cover in-place driver
+  and hardware builds stay in CI. Dependabot utility patches can merge after
+  exact ARM64 image and audit checks. Publication stays separate. Kernel trials do not cover in-place driver
   replacement or live firmware changes.
 
 ## Home screen v1

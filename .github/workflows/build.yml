@@ -36,7 +36,7 @@ jobs:
             megalinkd -> target
             pupin-system -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: python3 -B tests/upstream.py
+      - run: python3 -B tests/upstream.py && python3 -B tests/merge_policy.py
       - run: tests/ci-changes.sh && tests/ble-wake-config.sh
       - run: cd firstboot && cargo test --locked
       - run: cd firstboot && cargo clippy --all-targets --locked -- -D warnings
@@ -135,3 +135,25 @@ jobs:
             out/debs/*.deb
           retention-days: 60
           compression-level: 0
+
+  patch-audit:
+    name: patch audit ${{ github.sha }}
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/cargo/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify cargo-audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download cargo-audit/v0.23.0 -R rustsec/rustsec -p 'cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz' -O audit.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz' | sha256sum -c -
+          tar xzf audit.tgz --strip-components=1 --wildcards '*/cargo-audit'
+      - name: Reject new ARM64 advisories
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: PATH="$PWD:$PATH" scripts/patch-audit.sh "$BASE"
