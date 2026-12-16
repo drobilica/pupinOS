@@ -11,6 +11,8 @@ updates:
     allow:
       - dependency-type: all
     groups:
+      pupin-sdk:
+        patterns: [megalink-server, pupin-engine, pupin-gfx]
       utilities:
         patterns: [autocfg, memchr, serde, serde_core, serde_derive, zlib-rs]
         update-types: [patch]

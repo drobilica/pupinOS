@@ -22,6 +22,7 @@ results. CI retains images for 60 days. An expired build needs new validation.
 ## Dependency pull requests
 
 Dependabot checks all three Cargo directories and GitHub Actions on Mondays.
+SDK crates share a review group so their pinned revisions can move together.
 The weekly lockfile artifacts remain useful for comparing the full available
 update with the smaller PRs. Dependabot security fixes use the same merge policy.
 
