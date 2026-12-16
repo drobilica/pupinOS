@@ -25,7 +25,7 @@ jobs:
       hver: ${{ steps.check.outputs.hver }}
       m5: ${{ steps.check.outputs.m5 }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - id: check
@@ -34,7 +34,7 @@ jobs:
         run: |
           scripts/maintenance.sh
           cat out/maintenance/hardware.txt >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         if: always()
         with:
           name: upstream-report
@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - name: Build for review only
@@ -60,7 +60,7 @@ jobs:
           packages/hw-zero/build.sh "$KABI"
           cd out/debs
           sha256sum *.deb > SHA256SUMS
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: hardware-review
           path: out/debs
@@ -75,18 +75,34 @@ jobs:
       matrix:
         project: [firstboot, megalinkd, pupin-system]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Install verified cargo-deny
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/install-deny.sh
       - name: Prepare compatible dependency patch
+        env:
+          GH_TOKEN: ${{ github.token }}
         working-directory: ${{ matrix.project }}
         run: |
           cargo update
           if git diff --quiet -- Cargo.lock; then exit 0; fi
+          (cd .. && python3 -I scripts/dependencies.py HEAD "${{ matrix.project }}") || {
+            status=$?
+            if [[ $status == 2 ]]; then
+              echo "Dependency cooldown active for ${{ matrix.project }}" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            exit "$status"
+          }
+          unset GH_TOKEN
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
           git diff -- Cargo.lock > ../dependencies.patch
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: ${{ matrix.project }}-dependencies
           path: dependencies.patch

@@ -53,6 +53,8 @@ class Policy(unittest.TestCase):
                        mergeable_state='clean', requested_reviewers=[], requested_teams=[], labels=[])
         self.jobs = [dict(name=name, conclusion='success')
                      for name in ('test', 'image', 'patch audit merge')]
+        self.jobs.insert(0, dict(name='changes', conclusion='success',
+                                 steps=[dict(name='Eligible for automatic merge merge', conclusion='success')]))
         self.files = 'pupin-system/Cargo.lock'
         self.reviews = []
 
@@ -109,6 +111,29 @@ class Policy(unittest.TestCase):
         self.assertEqual(self.files, output)
         with self.assertRaises(policy.Hold):
             self.verify()
+
+    def test_held_by_policy(self):
+        self.jobs[0]['steps'][0]['conclusion'] = 'skipped'
+        with self.assertRaises(policy.Hold):
+            self.verify()
+
+    def test_sdk(self):
+        def files(version, sha):
+            url = policy.SDK_URL
+            return {'pupin-system/Cargo.toml': f'[dependencies]\npupin-engine = {{git="{url}",tag="v{version}"}}',
+                    'pupin-system/Cargo.lock': f'[[package]]\nname="pupin-engine"\nversion="{version}"\n'
+                                               f'source="git+{url}?tag=v{version}#{sha * 40}"'}
+
+        old = files('1.1.0', 'a')
+        for version in ['1.1.4', '1.2.0', '1.1.0', '2.0.0']:
+            new = files(version, 'b')
+            pair = {k: (old[k], new[k]) for k in old}
+            if version == '1.1.4':
+                self.assertIn('v1.1.4', policy.sdk_changes(pair))
+                path = 'pupin-system/Cargo.toml'
+                pair[path] = (old[path], new[path] + '\nother="1"')
+            with self.assertRaises(policy.Hold):
+                policy.sdk_changes(pair)
 
     def test_fork(self):
         self.run['head_repository'] = {'full_name': 'other/fork'}

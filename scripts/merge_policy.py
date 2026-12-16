@@ -7,7 +7,8 @@ import subprocess
 import tomllib
 
 LOCKS = {f'{name}/Cargo.lock' for name in ('firstboot', 'megalinkd', 'pupin-system')}
-UTILITIES = {'autocfg', 'memchr', 'serde', 'serde_core', 'serde_derive', 'zlib-rs'}
+UTILITIES = {'adler2', 'arrayvec', 'autocfg', 'bitflags', 'cfg-if', 'equivalent',
+             'memchr', 'once_cell', 'pin-project-lite', 'simd-adler32', 'slab', 'serde', 'serde_core', 'serde_derive', 'zlib-rs'}
 REGISTRY = 'registry+https://github.com/rust-lang/crates.io-index'
 BOT = 'dependabot[bot]'
 
@@ -44,6 +45,51 @@ def patch_changes(old, new):
         changes.append(f'{name} {previous} -> {current}')
     require(changes, 'no eligible patches')
     return changes
+
+
+SDK_URL = 'https://github.com/drobilica/pupin-sdk'
+SDK_PROJECTS = {'megalinkd', 'pupin-system'}
+
+
+def sdk_changes(files):
+    projects = {path.split('/')[0] for path in files}
+    require(projects <= SDK_PROJECTS and
+            set(files) == {f'{p}/Cargo.{ext}' for p in projects for ext in ('toml', 'lock')},
+            'expected SDK manifest and matching lockfile only')
+    revisions = set()
+    for project in projects:
+        left, right = [tomllib.loads(t) for t in files[project + '/Cargo.toml']]
+        tags = set()
+        for name, dep in left['dependencies'].items():
+            if not isinstance(dep, dict) or dep.get('git') != SDK_URL:
+                continue
+            new = right['dependencies'].get(name)
+            require(isinstance(new, dict) and 'tag' in new and 'tag' in dep, 'missing SDK tag')
+            tags.add((dep['tag'], new['tag']))
+            dep['tag'] = new['tag']
+        require(left == right and len(tags) == 1, 'mixed SDK or manifest changes')
+        old, new = tags.pop()
+        pattern = r'v([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
+        a, b = re.fullmatch(pattern, old), re.fullmatch(pattern, new)
+        require(a and b and a.groups()[:2] == b.groups()[:2] and int(a[3]) < int(b[3]),
+                'SDK migration requires review')
+        before, after = [tomllib.loads(t) for t in files[project + '/Cargo.lock']]
+        count = 0
+        for previous, candidate in zip(before['package'], after['package']):
+            source = previous.get('source', '')
+            if not source.startswith('git+' + SDK_URL + '?tag='):
+                continue
+            target = candidate.get('source', '')
+            require(re.fullmatch(re.escape(f'git+{SDK_URL}?tag={old}#') + '[a-f0-9]{40}', source)
+                    and re.fullmatch(re.escape(f'git+{SDK_URL}?tag={new}#') + '[a-f0-9]{40}', target)
+                    and previous['version'] == old[1:] and candidate['version'] == new[1:],
+                    'unexpected SDK lock revision')
+            revisions.add(target)
+            previous.update(version=new[1:], source=target)
+            count += 1
+        require(count and before == after, 'SDK graph changed')
+    require(len(revisions) == 1, 'inconsistent SDK revisions')
+    return revisions.pop()
 
 
 def git(*args):
@@ -90,12 +136,22 @@ def verify():
     jobs = api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
     successful = {job['name'] for job in jobs['jobs'] if job['conclusion'] == 'success'}
     require({'test', 'image', f'patch audit {merge}'} <= successful, 'missing exact build checks')
+    require(any(job['name'] == 'changes' and job['conclusion'] == 'success' and
+                any(step['name'] == f'Eligible for automatic merge {merge}' and step['conclusion'] == 'success'
+                    for step in job['steps']) for job in jobs['jobs']), 'missing automatic eligibility')
     paths = git('diff', '--no-renames', '--name-only', '-z', base, merge).rstrip('\0').split('\0')
-    require(set(paths) <= LOCKS, 'files outside the three lockfiles')
+    manifests = {f'{p}/Cargo.toml' for p in SDK_PROJECTS}
+    require(set(paths) <= LOCKS | manifests, 'unexpected files')
+    files = {}
     for path in paths:
         for sha in (base, merge):
             require(git('ls-tree', sha, '--', path).startswith('100644 blob '), 'file mode changed')
-        print(path, *patch_changes(git('show', f'{base}:{path}'), git('show', f'{merge}:{path}')))
+        files[path] = git('show', f'{base}:{path}'), git('show', f'{merge}:{path}')
+    if set(paths) & manifests:
+        print(sdk_changes(files))
+    else:
+        for path, contents in files.items():
+            print(path, *patch_changes(*contents))
     latest = api(f'pulls/{number}')
     eligible(latest, run, repo)
     require(latest['base']['sha'] == base and latest['merge_commit_sha'] == merge,

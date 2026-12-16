@@ -1,0 +1,7 @@
+# Only exact security fixes explicitly approved by the owner on main.
+# [[approval]]
+# name = "crate"
+# version = "1.2.3"
+# checksum = "64 lowercase hex digits"
+# advisory = "RUSTSEC-YYYY-NNNN"
+# expires = 2026-01-01T00:00:00Z

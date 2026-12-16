@@ -26,12 +26,50 @@ SDK crates share a review group so their pinned revisions can move together.
 The weekly lockfile artifacts remain useful for comparing the full available
 update with the smaller PRs. Dependabot security fixes use the same merge policy.
 
-Only a single-commit Dependabot PR from this repository can advance main.
-The diff must contain only normal Cargo.lock files and forward patch releases
-of autocfg, memchr, serde, serde_core, serde_derive or zlib-rs from crates.io.
-Added packages, dependency graph changes, SDK revisions, manifests, workflows,
-kernel, drivers and image builder changes need review. Keep the utility group
-in `.github/dependabot.yml` aligned with `scripts/merge_policy.py`.
+Only single-commit Dependabot PRs from this repository qualify for automatic
+merging. The utility group permits crates.io patch changes to versions and
+checksums only. Keep its list aligned with `scripts/merge_policy.py`. An SDK
+patch must stay on the same stable major and minor, update all SDK tags in
+each affected project together and match the official revision. The SDK tag
+must pass its ARM64 workspace suite including protocol tests. Both paths
+require an unchanged dependency graph. Migrations, cryptography, other
+manifest edits, workflow changes, drivers and kernels need review.
+
+### Dependency quarantine
+
+The build and weekly jobs resolve metadata before tests or image compilation.
+Run `python3 -I scripts/dependencies.py HEAD` from the root to check local
+changes with authenticated gh, full Git history and cargo-deny 0.22.3 on PATH.
+The CI installer verifies the binary digest. Only crates.io and the official
+SDK are allowed. The check compares exact registry versions and checksums
+with both the Git base and the original locks at `b30808c`. Those existing
+pins are grandfathered. Advance that baseline only after reviewing all pins.
+
+| Changed input | Earliest use in CI | Additional checks |
+| --- | --- | --- |
+| Registry crate | 14 days | Reject yanks and checksum mismatches |
+| Build script, procedural macro or their build dependencies | 21 days | Review unexpected executable targets |
+| Listed cryptography, authentication or randomness crate | 30 days | Manual merge |
+| Official SDK | No delay | Verify changed tag, Git commit and upstream tests |
+| GitHub Action | 14 days | Pin the full commit with its exact stable release tag and review manually |
+
+Unknown or changed publisher IDs stop automatic merging. These IDs identify
+the publishing account, not all owners. Missing registry data fails the job.
+Build scripts can still be malicious after the delay. Local Cargo commands
+do not run the CI policy. Workflow checks cannot protect a job from its own
+checkout action. Review workflow edits and pins before adoption.
+
+Dependabot waits 14 days for routine registry updates. Security PRs can appear
+sooner. CI applies the same age rules to both. Rerun a held PR after the
+longest wait if its base is unchanged. Otherwise refresh it through Dependabot.
+Weekly jobs skip an underage batch without building or uploading a patch.
+For an urgent fix, obtain explicit owner approval and land a separate entry in
+`.github/dependency-exceptions.toml` on main first. Match the exact crate,
+version, checksum, advisory and UTC expiry. It waives age only, requires a
+manual merge and should expire after the normal wait. No exceptions are active
+by default.
+
+### Merge checks
 
 The build tests the PR merge on ARM64, runs Clippy, builds and inspects the
 full image and compares RustSec results against the base. Existing advisory

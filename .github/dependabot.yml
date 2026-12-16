@@ -5,6 +5,9 @@ updates:
       - /firstboot
       - /megalinkd
       - /pupin-system
+    cooldown:
+      default-days: 14
+      exclude: [megalink-server, pupin-engine, pupin-gfx]
     schedule:
       interval: weekly
       day: monday
@@ -14,14 +17,18 @@ updates:
       pupin-sdk:
         patterns: [megalink-server, pupin-engine, pupin-gfx]
       utilities:
-        patterns: [autocfg, memchr, serde, serde_core, serde_derive, zlib-rs]
+        patterns: [adler2, arrayvec, autocfg, bitflags, cfg-if, equivalent, memchr, once_cell, pin-project-lite, simd-adler32, slab, serde, serde_core, serde_derive, zlib-rs]
         update-types: [patch]
+      cryptography:
+        patterns: [crypto-*, ecdsa, elliptic-curve, rand*, getrandom, opaque-ke, sha2, zeroize*, ring, snow, argon2, chacha*, curve25519*, hmac, hkdf, digest, blake*, subtle, p256, signature]
       other-compatible:
         patterns: ["*"]
         update-types: [patch, minor]
     open-pull-requests-limit: 6
   - package-ecosystem: github-actions
     directory: /
+    cooldown:
+      default-days: 14
     schedule:
       interval: weekly
       day: monday
