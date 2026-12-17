@@ -43,6 +43,21 @@ lockfiles with `cargo metadata --format-version 1` in each project and submit
 all four files as one commit. The branch must match the target tag. The same
 checks apply. Other owner PRs stay outside automatic merging.
 
+### GitHub Actions updates
+
+Only single-commit Dependabot updates to checkout, upload-artifact, cache
+save and restore, and rust-cache qualify. Each release must advance, match
+the official stable tag and full commit and be at least 14 days old. All
+uses of a repository must agree. Any other workflow change needs review.
+
+In addition to the OS build, the PR runs the security reports, the full
+maintenance rehearsal including hardware and all three Rust projects, and
+a cache round trip under a unique PR key. The verifier requires the image,
+inventory report, hardware and advisory artifacts. It reads the tested diff
+from Git using trusted main code, checks the upstream tags again and never
+executes candidate actions in the merge job. The post-merge build exercises
+the main-only inventory upload and cache paths. Rehearsals publish nothing.
+
 ### Dependency quarantine
 
 The build and weekly jobs resolve metadata before tests or image compilation.
@@ -59,7 +74,7 @@ pins are grandfathered. Advance that baseline only after reviewing all pins.
 | Build script, procedural macro or their build dependencies | 21 days | Review unexpected executable targets |
 | Listed cryptography, authentication or randomness crate | 30 days | Manual merge |
 | Official SDK | No delay | Verify changed tag, Git commit and upstream tests |
-| GitHub Action | 14 days | Pin the full commit with its exact stable release tag and review manually |
+| GitHub Action | 14 days | Pin the full commit and stable release tag, then run the workflow tests |
 
 Unknown or changed publisher IDs stop automatic merging. These IDs identify
 the publishing account, not all owners. Missing registry data fails the job.

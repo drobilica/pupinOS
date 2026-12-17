@@ -13,7 +13,8 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       ((github.event.workflow_run.actor.login == 'dependabot[bot]' &&
-        startsWith(github.event.workflow_run.head_branch, 'dependabot/cargo/')) ||
+        (startsWith(github.event.workflow_run.head_branch, 'dependabot/cargo/') ||
+         startsWith(github.event.workflow_run.head_branch, 'dependabot/github_actions/'))) ||
        (github.event.workflow_run.actor.login == github.repository_owner &&
         startsWith(github.event.workflow_run.head_branch, 'sdk-sync/v')))
     runs-on: ubuntu-24.04
@@ -28,11 +29,12 @@ jobs:
       base: ${{ steps.policy.outputs.base }}
       merge: ${{ steps.policy.outputs.merge }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
+      - name: Load verifier from trusted main
+        run: |
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          timeout 90 git fetch -q --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach "$GITHUB_SHA"
       - id: policy
         env:
           GH_TOKEN: ${{ github.token }}

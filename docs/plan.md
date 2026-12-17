@@ -192,6 +192,7 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
   and hardware builds stay in CI. CI checks new crate ages before compilation.
   Selected utility patches and aligned stable SDK upgrades can merge after
   source, protocol, ARM64 image and audit checks. Publication stays separate.
+  Pinned GitHub Actions upgrades require maintenance, security and cache tests.
   Kernel trials do not cover in-place driver replacement or live firmware changes.
 
 ## Home screen v1

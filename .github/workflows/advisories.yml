@@ -1,5 +1,6 @@
 name: Security reports
 on:
+  workflow_call:
   schedule:
     - cron: '23 5 * * *'
   workflow_dispatch:

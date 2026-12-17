@@ -142,6 +142,8 @@ def sdk_ci(tag, sha):
 def action_pins(text):
     pins = set()
     for line in text.splitlines():
+        if line.strip() in ('uses: ./.github/workflows/packages.yml', 'uses: ./.github/workflows/advisories.yml'):
+            continue
         if re.match(r'^\s*(-\s*)?uses:', line):
             pin = re.fullmatch(r'\s*(?:-\s*)?uses: ([\w.-]+/[\w.-]+)(?:/[\w./-]+)?@'
                                r'([a-f0-9]{40}) # (v\d+\.\d+\.\d+)', line)
@@ -151,15 +153,19 @@ def action_pins(text):
     return pins
 
 
+def verify_action(repo, sha, tag):
+    check_tag(repo, tag, sha)
+    release = github(f'{repo}/releases/tags/{tag}')
+    if release['prerelease'] or not old_enough(release['published_at'], 14):
+        raise ValueError(f'{repo} {tag} requires a stable release at least 14 days old')
+
+
 def check_actions():
     pins = set()
     for path in Path('.github/workflows').glob('*.y*ml'):
         pins.update(action_pins(path.read_text()))
     for repo, sha, tag in sorted(pins):
-        check_tag(repo, tag, sha)
-        release = github(f'{repo}/releases/tags/{tag}')
-        if release['prerelease'] or not old_enough(release['published_at'], 14):
-            raise ValueError(f'{repo} {tag} requires a stable release at least 14 days old')
+        verify_action(repo, sha, tag)
 
 
 def candidates(current, before, baseline):

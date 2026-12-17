@@ -44,7 +44,7 @@ class Policy(unittest.TestCase):
         self.event = Path(self.tmp.name) / 'event'
         self.repo = 'owner/test'
         self.run = dict(path='.github/workflows/build.yml', event='pull_request', id=1,
-                        run_attempt=1, actor=dict(login=policy.BOT), conclusion='success',
+                        run_attempt=1, run_started_at='2026-12-17T00:00:00Z', actor=dict(login=policy.BOT), conclusion='success',
                         head_repository=dict(full_name=self.repo), head_sha='head',
                         head_branch='dependabot/cargo/utilities')
         self.pr = dict(state='open', draft=False, number=2, user=self.run['actor'],
@@ -57,11 +57,13 @@ class Policy(unittest.TestCase):
                                  steps=[dict(name='Eligible for automatic merge merge', conclusion='success')]))
         self.files = 'pupin-system/Cargo.lock'
         self.reviews = []
+        self.artifacts = []
 
     def verify(self, files=None):
         self.event.write_text(json.dumps(dict(workflow_run=self.run)))
         responses = {'commits/head/pulls': [self.pr], 'pulls/2': self.pr,
                      'pulls/2/reviews': self.reviews,
+                     'actions/runs/1/artifacts?per_page=100': dict(artifacts=self.artifacts),
                      'actions/runs/1/attempts/1/jobs?per_page=100': dict(jobs=self.jobs)}
         git = ['base', '', 'merge', 'base head', '1', self.files, '100644 blob a',
                '100644 blob b', lock(), lock('1.0.2', 'b')]
@@ -110,7 +112,7 @@ class Policy(unittest.TestCase):
 
     def test_whitespace(self):
         output = ' firstboot/Cargo.lock\0firstboot/Cargo.lock\0'
-        with patch.object(policy.subprocess, 'check_output', return_value=output):
+        with patch.object(policy.subprocess, 'check_output', return_value=output.encode()):
             self.files = policy.git('diff')
         self.assertEqual(self.files, output)
         with self.assertRaises(policy.Hold):
@@ -179,6 +181,54 @@ class Policy(unittest.TestCase):
         self.jobs[1]['steps'][0]['conclusion'] = 'success'
         self.verify(files)
         self.assertIn('merge=merge', self.output.read_text())
+
+    def action_files(self):
+        old = '      - uses: actions/checkout@' + 'a' * 40 + ' # v5.1.0'
+        new = '      - uses: actions/checkout@' + 'b' * 40 + ' # v7.0.1'
+        return {path: (old, new) for path in sorted(policy.WORKFLOWS)}
+
+    def test_actions(self):
+        files = self.action_files()
+        with patch.object(policy.dependencies, 'verify_action') as check:
+            policy.action_changes(files)
+            check.assert_called_once_with('actions/checkout', 'b' * 40, 'v7.0.1')
+        with patch.object(policy.dependencies, 'verify_action', side_effect=ValueError('too recent')):
+            with self.assertRaises(ValueError):
+                policy.action_changes(files)
+
+    def test_preserve_workflow_bytes(self):
+        with patch.object(policy.subprocess, 'check_output', return_value=b'example\r\n\n'):
+            self.assertEqual(policy.git('show', 'base:workflow'), 'example\r\n\n')
+
+    def test_action_substitution(self):
+        path = '.github/workflows/build.yml'
+        for change in [lambda s: s + '\n      - run: echo injected', lambda s: s.replace('actions/', 'other/'),
+                       lambda s: s.replace('v7', 'v4'), lambda s: s.replace('b' * 40, 'c' * 40),
+                       lambda s: s.replace('b' * 40, 'main'), lambda s: '  ' + s]:
+            files = self.action_files()
+            old, new = files[path]
+            files[path] = old, change(new)
+            with self.assertRaises(policy.Hold):
+                policy.action_changes(files)
+
+    def test_action_run(self):
+        self.run['head_branch'] = self.pr['head']['ref'] = 'dependabot/github_actions/actions-abc'
+        files = self.action_files()
+        with patch.object(policy.dependencies, 'verify_action'):
+            with self.assertRaisesRegex(policy.Hold, 'missing workflow checks'):
+                self.verify(files)
+            self.jobs.extend(dict(name=n, conclusion='success') for n in policy.PROBES)
+            self.artifacts = [dict(name=n, expired=False, size_in_bytes=1, created_at='2026-12-17T00:01:00Z')
+                              for n in ['hardware-review', 'upstream-report', 'pupinOS-zero', 'rustsec']]
+            self.verify(files)
+            self.artifacts[0]['created_at'] = '2026-12-16T00:00:00Z'
+            with self.assertRaisesRegex(policy.Hold, 'missing workflow artifacts'):
+                self.verify(files)
+            self.artifacts[0].update(expired=True, created_at='2026-12-17T00:01:00Z')
+            with self.assertRaisesRegex(policy.Hold, 'missing workflow artifacts'):
+                self.verify(files)
+            with self.assertRaisesRegex(policy.Hold, 'unexpected files'):
+                self.verify()
 
     def test_fork(self):
         self.run['head_repository'] = {'full_name': 'other/fork'}

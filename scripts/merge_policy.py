@@ -4,7 +4,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tomllib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dependencies
 
 LOCKS = {f'{name}/Cargo.lock' for name in ('firstboot', 'megalinkd', 'pupin-system')}
 UTILITIES = {'adler2', 'arrayvec', 'autocfg', 'bitflags', 'cfg-if', 'equivalent',
@@ -90,13 +94,55 @@ def sdk_changes(files):
     return tag
 
 
+WORKFLOWS = {f'.github/workflows/{name}.yml' for name in ('advisories', 'build', 'packages')}
+ACTIONS = {'actions/cache/restore', 'actions/cache/save', 'actions/checkout',
+           'actions/upload-artifact', 'Swatinem/rust-cache'}
+PROBES = {'maintenance / inventory', 'maintenance / hardware', 'reports / rust',
+          'reports / debian', 'cache-probe'} | {
+    f'maintenance / rust ({name})' for name in ('firstboot', 'megalinkd', 'pupin-system')}
+PIN = re.compile(r'^( +(?:- )?uses: )([\w./-]+)@([0-9a-f]{40}) # (v[0-9]+\.[0-9]+\.[0-9]+)$')
+
+
+def action_changes(files):
+    require(set(files) == WORKFLOWS, 'need all workflow snapshots')
+    updates, pins = set(), {}
+    for before, after in files.values():
+        left, right = before.split('\n'), after.split('\n')
+        require(len(left) == len(right), 'workflow line count changed')
+        for old, new in zip(left, right):
+            a, b = PIN.fullmatch(old), PIN.fullmatch(new)
+            if old != new:
+                require(a and b and a.groups()[:2] == b.groups()[:2] and a[2] in ACTIONS,
+                        'only approved action pins may change')
+                require(a[3] != b[3] and version(b[4]) > version(a[4]), 'expected forward release')
+                updates.add(b[2])
+            if b and b[2] in ACTIONS:
+                repo = '/'.join(b[2].split('/')[:2])
+                require(pins.setdefault(repo, (b[3], b[4])) == (b[3], b[4]), 'mixed action pins')
+    require(updates, 'no action upgrades')
+    for repo, (sha, tag) in pins.items():
+        if any(name == repo or name.startswith(repo + '/') for name in updates):
+            dependencies.verify_action(repo, sha, tag)
+            print('Verified', repo, tag, sha)
+
+
+def action_checks(run, successful):
+    require(PROBES <= successful, f'missing workflow checks: {sorted(PROBES - successful)}')
+    artifacts = api(f"actions/runs/{run['id']}/artifacts?per_page=100")['artifacts']
+    present = {a['name'] for a in artifacts if not a['expired'] and a['size_in_bytes'] > 0
+               and a['created_at'] >= run['run_started_at']}
+    require({'pupinOS-zero', 'upstream-report', 'hardware-review', 'rustsec'} <= present,
+            'missing workflow artifacts')
+
+
 def origin_allowed(login, branch, repo):
-    return ((login == BOT and branch.startswith('dependabot/cargo/')) or
+    return ((login == BOT and branch.startswith(('dependabot/cargo/', 'dependabot/github_actions/'))) or
             (login == repo.split('/')[0] and branch.startswith('sdk-sync/v')))
 
 
 def git(*args):
-    return subprocess.check_output(['git', *args], timeout=60, text=True).rstrip('\n')
+    output = subprocess.check_output(['git', *args], timeout=60).decode()
+    return output if args[0] == 'show' and ':' in args[-1] else output.rstrip('\n')
 
 
 def api(path):
@@ -144,13 +190,19 @@ def verify():
                     for step in job['steps']) for job in jobs['jobs']), 'missing automatic eligibility')
     paths = git('diff', '--no-renames', '--name-only', '-z', base, merge).rstrip('\0').split('\0')
     manifests = {f'{p}/Cargo.toml' for p in SDK_PROJECTS}
-    require(set(paths) <= LOCKS | manifests, 'unexpected files')
+    actions = run['head_branch'].startswith('dependabot/github_actions/')
+    require(set(paths) <= (WORKFLOWS if actions else LOCKS | manifests), 'unexpected files')
+    if actions:
+        paths = sorted(WORKFLOWS)
     files = {}
     for path in paths:
         for sha in (base, merge):
             require(git('ls-tree', sha, '--', path).startswith('100644 blob '), 'file mode changed')
         files[path] = git('show', f'{base}:{path}'), git('show', f'{merge}:{path}')
-    if set(paths) & manifests:
+    if actions:
+        action_changes(files)
+        action_checks(run, successful)
+    elif set(paths) & manifests:
         tag = sdk_changes(files)
         require(run['actor']['login'] == BOT or run['head_branch'] == 'sdk-sync/' + tag,
                 'SDK branch and release differ')

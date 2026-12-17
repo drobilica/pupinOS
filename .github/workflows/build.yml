@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     outputs:
       full: ${{ steps.paths.outputs.full }}
+      actions: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/github_actions/') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -160,7 +161,8 @@ jobs:
     needs: changes
     if: >-
       github.event_name == 'pull_request' &&
-      ((github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/cargo/')) ||
+      ((github.event.pull_request.user.login == 'dependabot[bot]' &&
+        (startsWith(github.head_ref, 'dependabot/cargo/') || startsWith(github.head_ref, 'dependabot/github_actions/'))) ||
        (github.event.pull_request.user.login == github.repository_owner && startsWith(github.head_ref, 'sdk-sync/v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -180,3 +182,37 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: PATH="$PWD:$PATH" scripts/patch-audit.sh "$BASE"
+
+  maintenance:
+    needs: changes
+    if: needs.changes.outputs.actions == 'true'
+    uses: ./.github/workflows/packages.yml
+    with:
+      rehearse: true
+
+  reports:
+    needs: changes
+    if: needs.changes.outputs.actions == 'true'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/advisories.yml
+
+  cache-probe:
+    needs: changes
+    if: needs.changes.outputs.actions == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "$GITHUB_SHA" > probe
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: probe
+          key: probe-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: mv probe original
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: probe
+          key: probe-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - run: cmp original probe
