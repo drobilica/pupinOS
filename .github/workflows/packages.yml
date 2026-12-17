@@ -30,7 +30,7 @@ jobs:
       hver: ${{ steps.check.outputs.hver }}
       m5: ${{ steps.check.outputs.m5 }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: check
@@ -39,7 +39,7 @@ jobs:
         run: |
           scripts/maintenance.sh
           cat out/maintenance/hardware.txt >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: upstream-report
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build for review only
@@ -65,7 +65,7 @@ jobs:
           packages/hw-zero/build.sh "$KABI"
           cd out/debs
           sha256sum *.deb > SHA256SUMS
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hardware-review
           path: out/debs
@@ -80,7 +80,7 @@ jobs:
       matrix:
         project: [firstboot, megalinkd, pupin-system]
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -107,7 +107,7 @@ jobs:
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
           git diff -- Cargo.lock > ../dependencies.patch
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.project }}-dependencies
           path: dependencies.patch

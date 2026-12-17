@@ -16,7 +16,7 @@ jobs:
       full: ${{ steps.paths.outputs.full }}
       actions: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/github_actions/') }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -45,8 +45,8 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             firstboot -> target
@@ -73,9 +73,9 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup target add aarch64-unknown-linux-musl
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             firstboot -> target
@@ -88,7 +88,7 @@ jobs:
       - id: kernel
         run: scripts/kernel-state.sh >> "$GITHUB_OUTPUT"
       - id: driver-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cache/driver-packages
           key: driver-arm64-${{ steps.kernel.outputs.kabi }}-${{ steps.kernel.outputs.kver }}-${{ steps.kernel.outputs.hver }}-${{ hashFiles('packages/hw-zero/**', 'keys/raspberrypi-archive-keyring.pgp', 'scripts/kernel-state.sh', 'scripts/ci-driver-packages.sh') }}
@@ -98,7 +98,7 @@ jobs:
           KVER: ${{ steps.kernel.outputs.kver }}
           HVER: ${{ steps.kernel.outputs.hver }}
         run: scripts/ci-driver-packages.sh "$KABI" "$KVER" "$HVER"
-      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && steps.driver-cache.outputs.cache-hit != 'true'
         with:
           path: cache/driver-packages
@@ -110,7 +110,7 @@ jobs:
       - id: day
         run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
       - id: image-cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             cache/builder-apt
@@ -127,7 +127,7 @@ jobs:
           ./build.sh zero
           scripts/imager-json.sh "zero-$PUPINOS_VERSION"
           python3 -B scripts/candidate.py out "${{ steps.kernel.outputs.hver }}"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref == 'refs/heads/main'
         with:
           name: os-inventory
@@ -137,7 +137,7 @@ jobs:
         run: |
           sudo chown -R "$(id -u):$(id -g)" cache/builder-apt cache/image-apt work/cache
           find cache/builder-apt cache/image-apt -type f ! -name '*.deb' -delete
-      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/main' && steps.image-cache.outputs.cache-hit != 'true'
         with:
           path: |
@@ -145,7 +145,7 @@ jobs:
             cache/image-apt
             work/cache
           key: ${{ steps.image-cache.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pupinOS-zero
           path: |
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -205,12 +205,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - run: echo "$GITHUB_SHA" > probe
-      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: probe
           key: probe-${{ github.run_id }}-${{ github.run_attempt }}
       - run: mv probe original
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: probe
           key: probe-${{ github.run_id }}-${{ github.run_attempt }}
