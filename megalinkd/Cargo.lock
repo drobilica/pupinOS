@@ -652,8 +652,8 @@ checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
 name = "megalink-proto"
-version = "0.1.0"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v0.19.1#381700738205c488cd01a73987dbe98627196642"
+version = "1.1.4"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
 dependencies = [
  "lz4_flex",
  "prost",
@@ -661,8 +661,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-secure"
-version = "0.1.0"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v0.19.1#381700738205c488cd01a73987dbe98627196642"
+version = "1.1.4"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
 dependencies = [
  "hkdf 0.12.4",
  "libc",
@@ -675,8 +675,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-server"
-version = "0.1.0"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v0.19.1#381700738205c488cd01a73987dbe98627196642"
+version = "1.1.4"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
 dependencies = [
  "libc",
  "megalink-proto",
@@ -877,8 +877,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-engine"
-version = "0.1.0"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v0.19.1#381700738205c488cd01a73987dbe98627196642"
+version = "1.1.4"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
 dependencies = [
  "libc",
  "megalink-proto",
@@ -887,8 +887,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-gfx"
-version = "0.1.0"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v0.19.1#381700738205c488cd01a73987dbe98627196642"
+version = "1.1.4"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
 dependencies = [
  "libc",
  "png",
