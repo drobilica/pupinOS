@@ -26,14 +26,22 @@ SDK crates share a review group so their pinned revisions can move together.
 The weekly lockfile artifacts remain useful for comparing the full available
 update with the smaller PRs. Dependabot security fixes use the same merge policy.
 
-Only single-commit Dependabot PRs from this repository qualify for automatic
-merging. The utility group permits crates.io patch changes to versions and
-checksums only. Keep its list aligned with `scripts/merge_policy.py`. An SDK
-patch must stay on the same stable major and minor, update all SDK tags in
-each affected project together and match the official revision. The SDK tag
-must pass its ARM64 workspace suite including protocol tests. Both paths
-require an unchanged dependency graph. Migrations, cryptography, other
-manifest edits, workflow changes, drivers and kernels need review.
+Only single-commit PRs from this repository qualify. Dependabot's utility
+group permits crates.io patch changes to versions and checksums only. Keep
+its list aligned with `scripts/merge_policy.py`.
+
+The grouped SDK PR can cross major and minor versions without a cooldown.
+Every direct SDK dependency in megalinkd and pupin-system must advance
+together to one stable tag and both lockfiles must resolve one official
+commit. The upstream ARM64 workspace suite, downstream megaLink v1 handshake,
+OS tests, advisory comparison and full image must pass. Changes to the
+dependency graph or third-party pins still require review.
+
+If Dependabot leaves a pin behind, the repository owner can open a replacement
+from `sdk-sync/vX.Y.Z` in this repository. Update only SDK tags, resolve both
+lockfiles with `cargo metadata --format-version 1` in each project and submit
+all four files as one commit. The branch must match the target tag. The same
+checks apply. Other owner PRs stay outside automatic merging.
 
 ### Dependency quarantine
 

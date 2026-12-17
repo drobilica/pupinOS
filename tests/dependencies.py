@@ -86,6 +86,16 @@ class Dependencies(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy.check_tag('repo', 'v1.2.3', sha)
 
+    def test_sdk_requires_arm(self):
+        for label, allowed in [('ubuntu-26.04-arm', True), ('ubuntu-24.04', False)]:
+            policy.sdk_ci.cache_clear()
+            run = dict(head_branch='v1.2.3', head_sha='abc', conclusion='success', id=1)
+            step = dict(name='Run cargo test --workspace --locked', conclusion='success')
+            job = dict(name='test', conclusion='success', labels=[label], steps=[step])
+            with patch.object(policy, 'check_tag'), patch.object(policy, 'github',
+                    side_effect=[dict(workflow_runs=[run]), dict(jobs=[job])]):
+                self.assertEqual(policy.sdk_ci('v1.2.3', 'abc'), allowed)
+
     def test_sdk_requires_tag_tests(self):
         with patch.object(policy, 'check_tag'), patch.object(policy, 'github',
                 return_value={'workflow_runs': [dict(head_branch='main', head_sha='a', conclusion='success')]}):

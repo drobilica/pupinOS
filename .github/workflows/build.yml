@@ -61,7 +61,9 @@ jobs:
           for f in build.sh scripts/*.sh packages/*/build.sh packages/hw-zero/inside.sh; do bash -n "$f"; done
           for f in packages/megalink/files/megalinkctl packages/*/files/postinst packages/*/files/prerm packages/*/files/postrm; do sh -n "$f"; done
           for f in ig/device/cardputerzero/cardputerzero.d/customize.overlay/usr/lib/pupinos/*; do sh -n "$f"; done
-      - run: cd megalinkd && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
+      - name: SDK integration
+        run: cd megalinkd && timeout 300 cargo test --locked --test sdk_protocol
+      - run: cd megalinkd && timeout 300 cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
       - run: cd pupin-system && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings
 
   image:
@@ -156,7 +158,10 @@ jobs:
   patch-audit:
     name: patch audit ${{ github.sha }}
     needs: changes
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/cargo/')
+    if: >-
+      github.event_name == 'pull_request' &&
+      ((github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/cargo/')) ||
+       (github.event.pull_request.user.login == github.repository_owner && startsWith(github.head_ref, 'sdk-sync/v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

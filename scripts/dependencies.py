@@ -131,6 +131,8 @@ def sdk_ci(tag, sha):
         if run['head_branch'] == tag and run['head_sha'] == sha and run['conclusion'] == 'success':
             jobs = github(f"{repo}/actions/runs/{run['id']}/jobs")
             return any(job['name'] == 'test' and job['conclusion'] == 'success' and
+                       any(re.fullmatch(r'ubuntu-(?:latest|[0-9]+\.[0-9]+)-arm', label)
+                           for label in job['labels']) and
                        any(step['name'] == 'Run cargo test --workspace --locked' and
                            step['conclusion'] == 'success' for step in job['steps'])
                        for job in jobs['jobs'])

@@ -1,4 +1,4 @@
-"""Check a Dependabot diff as data. Never check out or execute the PR here."""
+"""Check a dependency diff as data. Never check out or execute the PR here."""
 import json
 import os
 from pathlib import Path
@@ -51,13 +51,17 @@ SDK_URL = 'https://github.com/drobilica/pupin-sdk'
 SDK_PROJECTS = {'megalinkd', 'pupin-system'}
 
 
+def version(tag):
+    require(re.fullmatch(r'v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', tag),
+            'expected a stable SDK version')
+    return tuple(map(int, tag[1:].split('.')))
+
+
 def sdk_changes(files):
-    projects = {path.split('/')[0] for path in files}
-    require(projects <= SDK_PROJECTS and
-            set(files) == {f'{p}/Cargo.{ext}' for p in projects for ext in ('toml', 'lock')},
-            'expected SDK manifest and matching lockfile only')
+    require(set(files) == {f'{p}/Cargo.{ext}' for p in SDK_PROJECTS for ext in ('toml', 'lock')},
+            'need both SDK manifests and lockfiles')
     revisions = set()
-    for project in projects:
+    for project in SDK_PROJECTS:
         left, right = [tomllib.loads(t) for t in files[project + '/Cargo.toml']]
         tags = set()
         for name, dep in left['dependencies'].items():
@@ -65,31 +69,30 @@ def sdk_changes(files):
                 continue
             new = right['dependencies'].get(name)
             require(isinstance(new, dict) and 'tag' in new and 'tag' in dep, 'missing SDK tag')
-            tags.add((dep['tag'], new['tag']))
+            require(version(new['tag']) > version(dep['tag']), 'all SDK tags must move forward')
+            tags.add(new['tag'])
             dep['tag'] = new['tag']
         require(left == right and len(tags) == 1, 'mixed SDK or manifest changes')
-        old, new = tags.pop()
-        pattern = r'v([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
-        a, b = re.fullmatch(pattern, old), re.fullmatch(pattern, new)
-        require(a and b and a.groups()[:2] == b.groups()[:2] and int(a[3]) < int(b[3]),
-                'SDK migration requires review')
+        tag = tags.pop()
         before, after = [tomllib.loads(t) for t in files[project + '/Cargo.lock']]
         count = 0
         for previous, candidate in zip(before['package'], after['package']):
-            source = previous.get('source', '')
-            if not source.startswith('git+' + SDK_URL + '?tag='):
+            if not previous.get('source', '').startswith('git+' + SDK_URL + '?tag='):
                 continue
             target = candidate.get('source', '')
-            require(re.fullmatch(re.escape(f'git+{SDK_URL}?tag={old}#') + '[a-f0-9]{40}', source)
-                    and re.fullmatch(re.escape(f'git+{SDK_URL}?tag={new}#') + '[a-f0-9]{40}', target)
-                    and previous['version'] == old[1:] and candidate['version'] == new[1:],
-                    'unexpected SDK lock revision')
+            require(re.fullmatch(re.escape(f'git+{SDK_URL}?tag={tag}#') + '[a-f0-9]{40}', target)
+                    and candidate['version'] == tag[1:], 'unexpected SDK lock revision')
             revisions.add(target)
-            previous.update(version=new[1:], source=target)
+            previous.update(version=tag[1:], source=target)
             count += 1
-        require(count and before == after, 'SDK graph changed')
+        require(count and before == after, 'SDK graph or third-party lock changed')
     require(len(revisions) == 1, 'inconsistent SDK revisions')
-    return revisions.pop()
+    return tag
+
+
+def origin_allowed(login, branch, repo):
+    return ((login == BOT and branch.startswith('dependabot/cargo/')) or
+            (login == repo.split('/')[0] and branch.startswith('sdk-sync/v')))
 
 
 def git(*args):
@@ -104,8 +107,8 @@ def api(path):
 def eligible(pr, run, repo):
     require(pr['state'] == 'open' and not pr['draft'] and pr['base']['ref'] == 'main',
             'not an open main PR')
-    require(pr['user']['login'] == BOT and pr['head']['repo']['full_name'] == repo
-            and pr['head']['ref'].startswith('dependabot/cargo/'), 'unexpected PR origin')
+    require(pr['user']['login'] == run['actor']['login'] and pr['head']['repo']['full_name'] == repo
+            and origin_allowed(pr['user']['login'], pr['head']['ref'], repo), 'unexpected PR origin')
     require(pr['head']['sha'] == run['head_sha'] and pr['head']['ref'] == run['head_branch'],
             'PR changed since CI')
     require(pr['mergeable_state'] == 'clean' and not pr['requested_reviewers']
@@ -119,7 +122,7 @@ def verify():
     repo = os.environ['GITHUB_REPOSITORY']
     require(run['path'] == '.github/workflows/build.yml' and run['event'] == 'pull_request'
             and run['head_repository']['full_name'] == repo and run['conclusion'] == 'success'
-            and run['actor']['login'] == BOT, 'not a successful Dependabot PR build')
+            and origin_allowed(run['actor']['login'], run['head_branch'], repo), 'unexpected PR build')
     prs = api(f"commits/{run['head_sha']}/pulls")
     require(len(prs) == 1, 'ambiguous PR')
     number = prs[0]['number']
@@ -148,8 +151,15 @@ def verify():
             require(git('ls-tree', sha, '--', path).startswith('100644 blob '), 'file mode changed')
         files[path] = git('show', f'{base}:{path}'), git('show', f'{merge}:{path}')
     if set(paths) & manifests:
-        print(sdk_changes(files))
+        tag = sdk_changes(files)
+        require(run['actor']['login'] == BOT or run['head_branch'] == 'sdk-sync/' + tag,
+                'SDK branch and release differ')
+        require(any(job['name'] == 'test' and job['conclusion'] == 'success' and
+                    any(step['name'] == 'SDK integration' and step['conclusion'] == 'success'
+                        for step in job['steps']) for job in jobs['jobs']), 'missing SDK integration')
+        print('Aligned SDK', tag)
     else:
+        require(run['actor']['login'] == BOT, 'owner sync branches are SDK-only')
         for path, contents in files.items():
             print(path, *patch_changes(*contents))
     latest = api(f'pulls/{number}')

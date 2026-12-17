@@ -58,13 +58,17 @@ class Policy(unittest.TestCase):
         self.files = 'pupin-system/Cargo.lock'
         self.reviews = []
 
-    def verify(self):
+    def verify(self, files=None):
         self.event.write_text(json.dumps(dict(workflow_run=self.run)))
         responses = {'commits/head/pulls': [self.pr], 'pulls/2': self.pr,
                      'pulls/2/reviews': self.reviews,
                      'actions/runs/1/attempts/1/jobs?per_page=100': dict(jobs=self.jobs)}
         git = ['base', '', 'merge', 'base head', '1', self.files, '100644 blob a',
                '100644 blob b', lock(), lock('1.0.2', 'b')]
+        if files:
+            git = git[:5] + ['\0'.join(files)]
+            for contents in files.values():
+                git.extend(['100644 blob a', '100644 blob b', *contents])
         with patch.dict(os.environ, GITHUB_EVENT_PATH=str(self.event),
                         GITHUB_REPOSITORY=self.repo, GITHUB_OUTPUT=str(self.output)), \
                 patch.object(policy, 'git', side_effect=git), \
@@ -117,23 +121,64 @@ class Policy(unittest.TestCase):
         with self.assertRaises(policy.Hold):
             self.verify()
 
-    def test_sdk(self):
-        def files(version, sha):
-            url = policy.SDK_URL
-            return {'pupin-system/Cargo.toml': f'[dependencies]\npupin-engine = {{git="{url}",tag="v{version}"}}',
-                    'pupin-system/Cargo.lock': f'[[package]]\nname="pupin-engine"\nversion="{version}"\n'
-                                               f'source="git+{url}?tag=v{version}#{sha * 40}"'}
+    def sdk_files(self, version='1.1.4'):
+        def pair(tag, sha, legacy=False):
+            source = f'git+{policy.SDK_URL}?tag=v{tag}#{sha * 40}'
+            manifest = '[dependencies]\n' + ''.join(
+                f'{name} = {{git="{policy.SDK_URL}",tag="v{tag}"}}\n' for name in ['engine', 'gfx'])
+            packages = ''.join(f'[[package]]\nname="{name}"\nversion="{("0.1.0" if legacy else tag)}"\n'
+                               f'source="{source}"\n' for name in ['engine', 'gfx'])
+            return manifest, packages
+        result = {}
+        for project, old in [('megalinkd', '0.19.1'), ('pupin-system', '1.1.0')]:
+            previous = pair(old, 'a', project == 'megalinkd')
+            for ext, data in zip(['toml', 'lock'], zip(previous, pair(version, 'b'))):
+                result[f'{project}/Cargo.{ext}'] = data
+        return result
 
-        old = files('1.1.0', 'a')
-        for version in ['1.1.4', '1.2.0', '1.1.0', '2.0.0']:
-            new = files(version, 'b')
-            pair = {k: (old[k], new[k]) for k in old}
-            if version == '1.1.4':
-                self.assertIn('v1.1.4', policy.sdk_changes(pair))
-                path = 'pupin-system/Cargo.toml'
-                pair[path] = (old[path], new[path] + '\nother="1"')
+    def test_sdk_versions(self):
+        for tag in ['1.1.4', '1.2.0', '2.0.0', '10.0.0']:
+            self.assertEqual(policy.sdk_changes(self.sdk_files(tag)), 'v' + tag)
+        for tag in ['1.1.0', '1.0.9', '1.3.0-beta', '1.2.03']:
             with self.assertRaises(policy.Hold):
-                policy.sdk_changes(pair)
+                policy.sdk_changes(self.sdk_files(tag))
+
+    def test_sdk_atomic(self):
+        files = self.sdk_files()
+        del files['pupin-system/Cargo.toml']
+        with self.assertRaises(policy.Hold):
+            policy.sdk_changes(files)
+        for ext, change in [('toml', lambda s: s.replace('v1.1.4', 'v0.19.1', 1)),
+                            ('toml', lambda s: s + 'other="1"\n'),
+                            ('toml', lambda s: s.replace('github.com', 'example.org')),
+                            ('lock', lambda s: s.replace('b' * 40, 'c' * 40)),
+                            ('lock', lambda s: s + lock().split("\n", 1)[1])]:
+            files = self.sdk_files()
+            path = 'megalinkd/Cargo.' + ext
+            old, new = files[path]
+            files[path] = old, change(new)
+            with self.assertRaises(policy.Hold):
+                policy.sdk_changes(files)
+
+    def test_sdk_origin(self):
+        self.assertTrue(policy.origin_allowed('owner', 'sdk-sync/v2.0.0', self.repo))
+        self.assertFalse(policy.origin_allowed('other', 'sdk-sync/v2.0.0', self.repo))
+        self.assertFalse(policy.origin_allowed('owner', 'dependabot/cargo/foo', self.repo))
+        self.run['actor']['login'] = 'owner'
+        self.run['head_branch'] = self.pr['head']['ref'] = 'sdk-sync/v2.0.0'
+        with self.assertRaisesRegex(policy.Hold, 'SDK-only'):
+            self.verify()
+
+    def test_sdk_integration_required(self):
+        files = self.sdk_files()
+        self.run['actor']['login'] = 'owner'
+        self.run['head_branch'] = self.pr['head']['ref'] = 'sdk-sync/v1.1.4'
+        self.jobs[1]['steps'] = [dict(name='SDK integration', conclusion='skipped')]
+        with self.assertRaisesRegex(policy.Hold, 'missing SDK integration'):
+            self.verify(files)
+        self.jobs[1]['steps'][0]['conclusion'] = 'success'
+        self.verify(files)
+        self.assertIn('merge=merge', self.output.read_text())
 
     def test_fork(self):
         self.run['head_repository'] = {'full_name': 'other/fork'}
