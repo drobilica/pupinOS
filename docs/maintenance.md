@@ -19,6 +19,14 @@ modules commit. Only the full image has a candidate manifest. Read
 and artifact hashes. Keep the manifest digest with the workflow run and board
 results. CI retains images for 60 days. An expired build needs new validation.
 
+Hardware staging accepts either the original BQ27xxx module pair or the
+matching `m5_` pair. Keep the module names as built. The Zero keyboard
+rule can be named `99-cardputer-zero-keyboard.rules` or
+`99-cardputer-keyboard.rules`. The CardputerQ rule is a different input.
+Run `tests/hw-zero.sh` when updating these mappings. A missing or ambiguous
+output should stop packaging. Verify battery readings and keyboard input
+on a board before promoting a new driver revision.
+
 ## Dependency pull requests
 
 Dependabot checks all three Cargo directories and GitHub Actions on Mondays.

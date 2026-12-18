@@ -39,28 +39,12 @@ for d in CardputerZero es8389-1.0 st7789v-1.0 tca8418-1.0 m5ioe1-1.0 bq27220-1.0
   make -s -C "$work/modules/$d" KERNELDIR="$kdir" ARCH=arm64 CONFIG_CARDPUTERO_V0_5=y all
 done
 
-modules="cardputerzero-audio gpio-forwarder powerfail_suo es8389_m5stack simple-amplifier
-  panel-mipi-dbi-m pwm_bl_m5stack tca8418_keypad_m5stack m5ioe1 bq27xxx_battery bq27xxx_battery_i2c"
-overlays="cardputerzero-v5-overlay bq27220_v5 spi0-spidev2-gpio22-overlay"
-
 pkg=pupinos-hw-zero-$kabi
 rm -f "$src"/out/debs/pupinos-hw-zero-*.deb "$src"/out/debs/pupinos-kernel-zero_*.deb
 ver=$m5date-$rev
 root=$work/pkg
-install -d "$root/DEBIAN" "$root/usr/lib/modules/$kabi/updates/pupinos" "$root/usr/lib/modules/$kabi/dtb/overlays" \
-  "$root/usr/lib/firmware/$kabi" "$root/usr/lib/udev/rules.d" "$root/usr/lib/tmpfiles.d" "$root/usr/share/doc/$pkg"
-for m in $modules; do
-  install -m 644 "$(find "$work/modules" -name "$m.ko" | head -1)" "$root/usr/lib/modules/$kabi/updates/pupinos/"
-done
-for o in $overlays; do
-  install -m 644 "$(find "$work/modules" -name "$o.dtbo" | head -1)" "$root/usr/lib/modules/$kabi/dtb/overlays/"
-done
-# Every path carries the kernel ABI, so driver packages for two kernels install side by side.
-install -m 644 "$work/modules/st7789v-1.0/cardputerzero,st7789v_lcd.bin" "$root/usr/lib/firmware/$kabi/"
-install -m 644 "$work/modules/st7789v-1.0/99-cardputer-zero-lcd.rules" "$root/usr/lib/udev/rules.d/99-cardputer-zero-lcd-$kabi.rules"
-install -m 644 "$work/modules/tca8418-1.0/99-cardputer-zero-keyboard.rules" "$root/usr/lib/udev/rules.d/99-cardputer-zero-keyboard-$kabi.rules"
-install -m 644 "$work/modules/CardputerZero/60-cardputerzero-leds.rules" "$root/usr/lib/udev/rules.d/60-cardputerzero-leds-$kabi.rules"
-install -m 644 "$work/modules/CardputerZero/cardputerzero-leds.conf" "$root/usr/lib/tmpfiles.d/cardputerzero-leds-$kabi.conf"
+install -d "$root/DEBIAN" "$root/usr/share/doc/$pkg"
+packages/hw-zero/stage.sh "$work/modules" "$root" "$kabi"
 echo 'ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video $sys$devpath/brightness", RUN+="/bin/chmod g+w $sys$devpath/brightness"' \
   > "$root/usr/lib/udev/rules.d/61-pupinos-backlight-$kabi.rules"
 # raspberrypi-sys-mods' 99-com.rules access rules, which pupinOS does not install: otherwise these are root-only.
