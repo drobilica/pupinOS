@@ -185,6 +185,9 @@ jobs:
         run: PATH="$PWD:$PATH" scripts/patch-audit.sh "$BASE"
 
   maintenance:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     if: needs.changes.outputs.actions == 'true'
     uses: ./.github/workflows/packages.yml

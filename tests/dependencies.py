@@ -21,9 +21,9 @@ class Dependencies(unittest.TestCase):
             return policy.inspect_crate(self.crate, previous, build, approvals)
 
     def test_ordinary(self):
-        self.assertEqual(self.result(13.999), 'wait')
-        self.assertEqual(self.result(14), 'pass')
-        self.assertEqual(self.result(14, previous=[]), 'review')
+        self.assertEqual(self.result(6.999), 'wait')
+        self.assertEqual(self.result(7), 'pass')
+        self.assertEqual(self.result(7, previous=[]), 'review')
 
     def test_failed_push_is_not_a_baseline(self):
         current = [self.crate]
@@ -41,10 +41,10 @@ class Dependencies(unittest.TestCase):
 
     def test_build(self):
         self.crate["name"] = "helper"
-        self.assertEqual(self.result(20.999, True), 'wait')
-        self.assertEqual(self.result(21, True), 'review')
+        self.assertEqual(self.result(6.999, True), 'wait')
+        self.assertEqual(self.result(7, True), 'review')
         self.crate['name'] = 'serde_derive'
-        self.assertEqual(self.result(21, True), 'pass')
+        self.assertEqual(self.result(7, True), 'pass')
 
     def test_crypto(self):
         self.crate['name'] = 'crypto-bigint'

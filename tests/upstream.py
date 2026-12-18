@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import upstream as u
+import hardware_review as review
 
 ABI = '6.18.65+rpt-rpi-v8'
 M5 = 'a' * 40
@@ -20,6 +21,23 @@ HW = {'Package': 'pupinos-hw-zero-' + ABI, 'Version': '1-4', 'X-M5-Commit': M5}
 
 
 class Resolve(unittest.TestCase):
+    def test_reuse(self):
+        state = dict(u.kernel(PI), m5=M5)
+        name = review.artifact_name(state, 'recipe')
+        self.assertNotEqual(name, review.artifact_name(state, 'changed'))
+        for key in state:
+            self.assertNotEqual(name, review.artifact_name(dict(state, **{key: 'other'}), 'recipe'))
+        run = dict(id=1, head_branch='main', head_repository_id=1, repository_id=1)
+        item = dict(name=name, workflow_run=run, expired=False, size_in_bytes=1)
+        source = dict(path='.github/workflows/packages.yml', event='schedule', conclusion='success')
+        def api(path):
+            return source if path == 'actions/runs/1' else dict(artifacts=[item])
+        self.assertTrue(review.retained(api, name))
+        for target, change in [(item, dict(expired=True)), (source, dict(conclusion='failure')),
+                               (source, dict(event='pull_request')), (run, dict(head_branch='other'))]:
+            with patch.dict(target, change):
+                self.assertFalse(review.retained(api, name))
+
     def test_matched_and_changed(self):
         state = u.kernel(PI)
         self.assertEqual(u.compare(state, [META, HW], M5)['build'], 'false')

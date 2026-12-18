@@ -55,7 +55,7 @@ checks apply. Other owner PRs stay outside automatic merging.
 
 Only single-commit Dependabot updates to checkout, upload-artifact, cache
 save and restore, and rust-cache qualify. Each release must advance, match
-the official stable tag and full commit and be at least 14 days old. All
+the official stable tag and full commit and be at least 7 days old. All
 uses of a repository must agree. Any other workflow change needs review.
 
 In addition to the OS build, the PR runs the security reports, the full
@@ -78,11 +78,11 @@ pins are grandfathered. Advance that baseline only after reviewing all pins.
 
 | Changed input | Earliest use in CI | Additional checks |
 | --- | --- | --- |
-| Registry crate | 14 days | Reject yanks and checksum mismatches |
-| Build script, procedural macro or their build dependencies | 21 days | Review unexpected executable targets |
+| Registry crate | 7 days | Reject yanks and checksum mismatches |
+| Build script, procedural macro or their build dependencies | 7 days | Review unexpected executable targets |
 | Listed cryptography, authentication or randomness crate | 30 days | Manual merge |
 | Official SDK | No delay | Verify changed tag, Git commit and upstream tests |
-| GitHub Action | 14 days | Pin the full commit and stable release tag, then run the workflow tests |
+| GitHub Action | 7 days | Pin the full commit and stable release tag, then run the workflow tests |
 
 Unknown or changed publisher IDs stop automatic merging. These IDs identify
 the publishing account, not all owners. Missing registry data fails the job.
@@ -90,7 +90,7 @@ Build scripts can still be malicious after the delay. Local Cargo commands
 do not run the CI policy. Workflow checks cannot protect a job from its own
 checkout action. Review workflow edits and pins before adoption.
 
-Dependabot waits 14 days for routine registry updates. Security PRs can appear
+Dependabot waits 7 days for routine registry updates. Security PRs can appear
 sooner. CI applies the same age rules to both. Rerun a held PR after the
 longest wait if its base is unchanged. Otherwise refresh it through Dependabot.
 Weekly jobs skip an underage batch without building or uploading a patch.

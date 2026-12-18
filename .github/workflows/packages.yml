@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   inventory:
@@ -25,6 +26,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       build: ${{ steps.check.outputs.build }}
+      artifact: ${{ steps.check.outputs.artifact }}
       kabi: ${{ steps.check.outputs.kabi }}
       kver: ${{ steps.check.outputs.kver }}
       hver: ${{ steps.check.outputs.hver }}
@@ -35,10 +37,11 @@ jobs:
           persist-credentials: false
       - id: check
         env:
+          REHEARSE: ${{ inputs.rehearse }}
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/maintenance.sh
-          cat out/maintenance/hardware.txt >> "$GITHUB_OUTPUT"
+          python3 scripts/hardware_review.py >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -67,7 +70,7 @@ jobs:
           sha256sum *.deb > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hardware-review
+          name: ${{ inputs.rehearse && 'hardware-review' || needs.inventory.outputs.artifact }}
           path: out/debs
           retention-days: 30
 

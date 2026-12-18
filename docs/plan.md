@@ -188,6 +188,7 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
 - **Columbia** uses semantic versions. [Maintenance](maintenance.md) prepares
   candidates and records installed packages. Publication is disabled during validation.
   The existing hardware packages remain available through signed APT.
+- A retained successful maintenance build covers identical kernel, M5 and packaging inputs.
 - CI checks the signed Raspberry Pi and Pupin indexes daily. Weekly Rust patches
   and hardware builds stay in CI. CI checks new crate ages before compilation.
   Selected utility patches and aligned stable SDK upgrades can merge after

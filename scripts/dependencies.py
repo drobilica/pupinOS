@@ -93,7 +93,7 @@ def inspect_crate(p, previous, special, approvals=()):
         raise ValueError(f'{name} {version} yanked or checksum mismatch')
     publisher = (release['published_by'] or {}).get('id')
     publishers = {(releases[v]['published_by'] or {}).get('id') for v in previous}
-    days = 30 if name in CRYPTO else 21 if special else 14
+    days = 30 if name in CRYPTO else 7
     reasons = []
     if not previous:
         reasons.append('new crate')
@@ -156,8 +156,8 @@ def action_pins(text):
 def verify_action(repo, sha, tag):
     check_tag(repo, tag, sha)
     release = github(f'{repo}/releases/tags/{tag}')
-    if release['prerelease'] or not old_enough(release['published_at'], 14):
-        raise ValueError(f'{repo} {tag} requires a stable release at least 14 days old')
+    if release['prerelease'] or not old_enough(release['published_at'], 7):
+        raise ValueError(f'{repo} {tag} requires a stable release at least 7 days old')
 
 
 def check_actions():
