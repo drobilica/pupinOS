@@ -170,6 +170,11 @@ require both Home and the USB driver. Leave the overlay applied until shutdown.
 Skipping trace_eval_init saves 1.2 s but leaves some trace event format expressions
 unexpanded. Remove initcall_blacklist=trace_eval_init for tracing work.
 
+The early helper applies the saved brightness between loading the PWM driver and
+the LCD. Mask only systemd-backlight@backlight:backlight.service because it saves
+the temporary dim level. On the board, PWM went from 75% to 20% to 40% before
+the fix. With the fix, 40% was set before LCD registration and held through Home.
+
 ## Power
 
 Measured on the stock M5 image with the same hardware; each item is in the image:

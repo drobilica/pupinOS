@@ -14,6 +14,17 @@ panel_order() {
 panel_order < "$overlay/etc/modules-load.d/pupinos.conf"
 sed -n 's|^ */sbin/modprobe -a ||p' "$overlay/usr/lib/pupinos/early-init" | tr ' ' '\n' | panel_order
 
+sed -n '/^        level=/,/^        \/sbin\/modprobe -a powerfail_suo/p' "$overlay/usr/lib/pupinos/early-init" |
+    sed -e "s|/var/lib/pupin-system|$tmp|g" -e "s|/sys/class/backlight/backlight|$tmp|g" \
+        -e 's|/sbin/modprobe .*pwm_bl_m5stack$|echo 75 > "$tmp/brightness"|' \
+        -e 's|/sbin/modprobe .*panel_mipi_dbi_m.*|cat "$tmp/brightness"|' > "$tmp/panel"
+if grep -q /sbin/modprobe "$tmp/panel"; then exit 1; fi
+test "$(tmp="$tmp" sh "$tmp/panel")" = 60
+for pair in 40:40 0:10 10:10 100:100 invalid:60; do
+    printf 'theme: Console\nbrightness: %s\nscreen_off: 60\n' "${pair%:*}" > "$tmp/display.conf"
+    test "$(tmp="$tmp" sh "$tmp/panel")" = "${pair#*:}"
+done
+
 trial=$overlay/usr/lib/pupinos/kernel-trial
 sed -e "s|/boot/|$tmp/|g" -e '/^case /,$d' "$trial" > "$tmp/trial"
 source "$tmp/trial"

@@ -11,3 +11,4 @@ touch "$root/var/lib/systemd/linger/$IGconf_device_user1"
 chroot "$root" systemctl preset-all
 chroot "$root" systemctl --global preset-all
 chroot "$root" systemctl disable NetworkManager-wait-online.service
+chroot "$root" systemctl mask systemd-backlight@backlight:backlight.service
