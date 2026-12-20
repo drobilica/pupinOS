@@ -1,0 +1,21 @@
+#!/bin/sh
+for fb in /sys/class/graphics/fb[0-9]*; do
+    [ -r "$fb/name" ] || continue
+    read -r name < "$fb/name" || continue
+    [ "$name" = panel-mipi-dbid ] || continue
+    dev=/dev/${fb##*/}
+    if [ -d /run/systemd ] && echo 0 > "$fb/blank" && echo 1 > "$fb/device/reset"; then
+        if mkdir -m 0700 /run/pupinui; then
+            : > /run/pupinui/panel-reset
+            chown 1000:1000 /run/pupinui
+        fi
+    fi
+    chgrp video "$dev" "$fb/device/reset" && chmod g+rw "$dev" && chmod g+w "$fb/device/reset"
+done
+for ev in /sys/class/input/event*; do
+    [ -r "$ev/device/name" ] || continue
+    read -r name < "$ev/device/name" || continue
+    [ "$name" = tca8418c ] || continue
+    dev=/dev/input/${ev##*/}
+    chgrp input "$dev" && chmod g+rw "$dev"
+done

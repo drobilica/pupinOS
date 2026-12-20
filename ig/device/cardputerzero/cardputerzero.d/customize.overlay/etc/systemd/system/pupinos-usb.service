@@ -1,0 +1,16 @@
+[Unit]
+Description=Start the CardputerZero USB controller
+DefaultDependencies=no
+Requires=sys-kernel-config.mount
+After=sys-kernel-config.mount
+Before=adbd.service shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=!/sys/bus/platform/devices/3f980000.usb
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/pupinos/start-usb
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

@@ -55,6 +55,9 @@ stage() {
     cp "/usr/lib/linux-image-$k/broadcom/$DTB" "$TRIAL/" || return 1
     cp /usr/lib/linux-image-"$k"/overlays/*.dtb* /usr/lib/linux-image-"$k"/overlays/README "$TRIAL/overlays/" || return 1
     cp $(m5_overlays "$k") "$TRIAL/overlays/" || return 1
+    if [ -f "$FW/overlays/pupin-usb-disabled.dtbo" ]; then
+        cp "$FW/overlays/pupin-usb-disabled.dtbo" "$TRIAL/overlays/" || return 1
+    fi
     printf '%s pupinos.trial=%s panic=10\n' "$(cat "$FW/cmdline.txt")" "$id" > "$TRIAL/cmdline.txt" || return 1
     sync -f "$FW" || return 1
     { cat "$FW/config.txt"; printf '\n[all]\nos_prefix=trial/\n'; } > "$FW/tryboot.txt" || return 1
@@ -116,7 +119,11 @@ boot() {
         fi
         i=0
         while [ ! -e "$READY" ] && [ $i -lt $READY_WAIT ]; do sleep 1; i=$((i + 1)); done
-        if [ -e "$READY" ]; then
+        if [ -e "$TRIAL/overlays/pupin-usb-disabled.dtbo" ] && [ ! -d /sys/bus/platform/drivers/dwc2/3f980000.usb ]; then
+            say "USB controller did not come up"
+            give_up "$S/pending"
+            exec systemctl reboot
+        elif [ -e "$READY" ]; then
             promote
         else
             say "home screen did not come up"

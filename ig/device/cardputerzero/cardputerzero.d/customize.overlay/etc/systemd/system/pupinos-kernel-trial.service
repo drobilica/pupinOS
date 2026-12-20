@@ -1,6 +1,6 @@
 [Unit]
 Description=pupinOS kernel trial check
-After=pupinui.service
+After=pupinui.service pupinos-usb.service
 
 [Service]
 Type=oneshot

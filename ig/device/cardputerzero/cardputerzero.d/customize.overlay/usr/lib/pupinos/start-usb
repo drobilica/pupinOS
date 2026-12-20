@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd /sys/kernel/config/device-tree/overlays
+mkdir -p pupin-usb
+if ! grep -qx applied pupin-usb/status; then
+    cat /usr/lib/pupinos/usb-okay.dtbo > pupin-usb/dtbo
+fi
+grep -qx applied pupin-usb/status
+test -d /sys/bus/platform/drivers/dwc2/3f980000.usb

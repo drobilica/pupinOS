@@ -1,0 +1,13 @@
+#!/bin/sh
+if [ -e /var/lib/pupinos/firstboot-done ]; then
+    (
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+            [ -d /sys/module ] && break
+            sleep 0.1
+        done
+        /sbin/modprobe -a i2c_bcm2835 m5ioe1 gpio_forwarder spi_bcm2835 pwm_bl_m5stack panel_mipi_dbi_m tca8418_keypad_m5stack
+        /usr/lib/pupinos/early-panel &
+        cat /usr/bin/pupinui /usr/bin/stat > /dev/null
+    ) &
+fi
+exec /sbin/init "$@"

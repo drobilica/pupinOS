@@ -8,6 +8,9 @@ echo DISKSIG=0x12345678 > "$tmp/img_uuids"
 trial=ig/device/cardputerzero/cardputerzero.d/customize.overlay/usr/lib/pupinos/kernel-trial
 sed -e "s|/boot/|$tmp/|g" -e '/^case /,$d' "$trial" > "$tmp/trial"
 source "$tmp/trial"
+mkdir -p "$tmp/overlays" "$tmp/usr/lib/pupinos" "$tmp/etc"
+ig/image/pupinos-mbr/setup.sh ROOT
+test "$(fdtget "$tmp/usr/lib/pupinos/usb-okay.dtbo" /fragment@0/__overlay__ status)" = okay
 echo kernel > "$tmp/expected"
 for format in raw gzip; do
     if [ "$format" = raw ]; then
@@ -17,6 +20,7 @@ for format in raw gzip; do
     fi
     cp "$tmp/vmlinuz-test" "$tmp/kernel8.img"
     ig/image/pupinos-mbr/setup.sh BOOT
+    test "$(fdtget "$tmp/overlays/pupin-usb-disabled.dtbo" /fragment@0/__overlay__ status)" = disabled
     cmp "$tmp/expected" "$tmp/kernel8.img"
     kernel_image test | cmp - "$tmp/kernel8.img"
 done
@@ -25,3 +29,16 @@ truncate -s -5 "$tmp/kernel8.img"
 if ig/image/pupinos-mbr/setup.sh BOOT 2>/dev/null; then exit 1; fi
 truncate -s -5 "$tmp/vmlinuz-test"
 if kernel_image test >/dev/null 2>&1; then exit 1; fi
+
+mkdir -p "$tmp/firmware/trial/overlays" "$tmp/state" "$tmp/bin"
+touch "$tmp/ready" "$tmp/firmware/trial/overlays/pupin-usb-disabled.dtbo"
+echo 'test 1234' > "$tmp/state/pending"
+echo 'pupinos.trial=1234' > "$tmp/cmdline"
+printf '#!/bin/sh\ntest "$1" = reboot\n' > "$tmp/bin/systemctl"
+chmod +x "$tmp/bin/systemctl"
+sed -e "s|^FW=.*|FW=$tmp/firmware|" -e "s|^S=.*|S=$tmp/state|" \
+    -e "s|^READY=.*|READY=$tmp/ready|" -e 's|^tryboot() .*|tryboot() { return 0; }|' \
+    -e "s|/proc/cmdline|$tmp/cmdline|" -e "s|/sys/bus|$tmp/bus|" "$trial" > "$tmp/check"
+PATH="$tmp/bin:$PATH" sh "$tmp/check" boot
+grep -qx '1234 1' "$tmp/state/tries"
+test ! -e "$tmp/state/pending"

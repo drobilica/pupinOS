@@ -20,3 +20,5 @@ dtoverlay=bq27220_v5
 dtoverlay=gpio-ir,gpio_pin=13,gpio_pull=up
 dtoverlay=gpio-ir-tx,gpio_pin=12
 dtoverlay=spi0-spidev2-gpio22-overlay
+hdmi_ignore_hotplug=1
+dtoverlay=pupin-usb-disabled

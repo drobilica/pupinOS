@@ -54,7 +54,7 @@ jobs:
             pupin-system -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: python3 -B tests/upstream.py
-      - run: command -v apt-ftparchive || (sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils)
+      - run: command -v apt-ftparchive && command -v dtc || (sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils device-tree-compiler)
       - run: tests/release.sh
       - run: tests/ci-changes.sh && tests/ble-wake-config.sh
       - run: tests/hw-zero.sh

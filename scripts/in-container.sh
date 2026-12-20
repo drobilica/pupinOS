@@ -12,7 +12,7 @@ if [ "${PUPINOS_BUILD_CACHE:-0}" = 1 ]; then
 fi
 if ! command -v mmdebstrap >/dev/null; then
   apt-get update -qq
-  apt-get install -y -qq sudo git ca-certificates zstd >/dev/null
+  apt-get install -y -qq sudo git ca-certificates zstd device-tree-compiler >/dev/null
   (cd "$rig" && ./install_deps.sh >/dev/null)
 fi
 

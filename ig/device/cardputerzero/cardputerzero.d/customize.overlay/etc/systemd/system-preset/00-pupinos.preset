@@ -1,5 +1,6 @@
 enable pupinos-firstboot.service
 enable pupinos-kernel-trial.service
+enable pupinos-usb.service
 enable NetworkManager.service
 enable systemd-resolved.service
 enable systemd-timesyncd.service

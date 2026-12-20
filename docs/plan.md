@@ -156,6 +156,17 @@ before boot. Keep the packaged vmlinuz unchanged. The trial boot promoted succes
 With the early launcher, the logo appeared at 6.74 s after kernel start, Home at 6.99 s
 and input at 7.01 s (10.65 s including firmware). These are warm reboot logs.
 
+On 2026-12-21 a normal warm boot reached input at 6.72 s (3.62 s firmware plus
+3.10 s from Linux, measured by pupinUI before journald caught up). This uses the
+development launcher with USB debugging off. New images pull the released UI from APT.
+
+The init wrapper loads the keyboard and LCD alongside systemd after first boot. It
+unblanks and resets the panel, then marks that reset for the launcher. The root check
+and remount still run. USB starts through a configfs overlay before adbd. Kernel trials
+require both Home and the USB driver. Leave the overlay applied until shutdown.
+Skipping trace_eval_init saves 1.2 s but leaves some trace event format expressions
+unexpanded. Remove initcall_blacklist=trace_eval_init for tracing work.
+
 ## Power
 
 Measured on the stock M5 image with the same hardware; each item is in the image:
