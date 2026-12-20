@@ -27,6 +27,10 @@ MOCK
 cat > "$tmp/bin/systemctl" <<'MOCK'
 #!/bin/sh
 printf '%s\n' "$*" >> "$WAKE_LOG"
+case "$1" in
+    restart) test "${FAIL_RESTART:-0}" = 0;;
+    is-enabled) test "${USB_ENABLED:-0}" = 1;;
+esac
 MOCK
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH"
@@ -52,3 +56,21 @@ mv "$tmp/config" "$tmp/other"
 ln -s "$tmp/other" "$tmp/config"
 if "$tmp/helper" enroll "$a" >/dev/null 2>&1; then exit 1; fi
 echo 'BLE wake enrollment tests passed'
+
+sed -e "s|/etc/pupinos|$tmp/ml|g" -e "s|/run/megalink-config.lock|$tmp/ml.lock|g" \
+    "$root/packages/megalink/files/megalinkctl" > "$tmp/ctl"
+chmod +x "$tmp/ctl"
+ctl=$tmp/ctl
+test "$("$ctl" ble-status)" = off
+if UNBONDED=1 "$ctl" ble-control "$a" 2>/dev/null; then exit 1; fi
+if "$ctl" ble-view invalid 2>/dev/null; then exit 1; fi
+"$ctl" ble-view "$a"
+test "$("$ctl" ble-status)" = "view $a"
+if FAIL_RESTART=1 "$ctl" ble-control "$b"; then exit 1; fi
+test "$("$ctl" ble-status)" = "view $a"
+"$ctl" ble-control "$b"
+test "$("$ctl" ble-status)" = "control $b"
+"$ctl" ble-disable
+test "$("$ctl" ble-status)" = off
+grep -q 'disable megalinkd.service' "$WAKE_LOG"
+echo 'MegaLink BLE grant tests passed'

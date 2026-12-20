@@ -651,9 +651,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
+name = "megalink-ble"
+version = "1.1.5"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "megalink-proto"
-version = "1.1.4"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
+version = "1.1.5"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
 dependencies = [
  "lz4_flex",
  "prost",
@@ -661,8 +669,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-secure"
-version = "1.1.4"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
+version = "1.1.5"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
 dependencies = [
  "hkdf 0.12.4",
  "libc",
@@ -675,10 +683,11 @@ dependencies = [
 
 [[package]]
 name = "megalink-server"
-version = "1.1.4"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
+version = "1.1.5"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
 dependencies = [
  "libc",
+ "megalink-ble",
  "megalink-proto",
  "megalink-secure",
  "pupin-engine",
@@ -687,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "megalinkd"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "libc",
  "megalink-server",
@@ -877,8 +886,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-engine"
-version = "1.1.4"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
+version = "1.1.5"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
 dependencies = [
  "libc",
  "megalink-proto",
@@ -887,8 +896,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-gfx"
-version = "1.1.4"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.4#7db8cf37b5aa1bb9f096d57edaaf37986e4da64c"
+version = "1.1.5"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
 dependencies = [
  "libc",
  "png",

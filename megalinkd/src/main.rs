@@ -3,7 +3,7 @@
 mod hw;
 
 use hw::{Keyboard, Screen};
-use megalink_server::{Server, wireless::Wireless};
+use megalink_server::{Access, Ble, Server, wireless::Wireless};
 use std::net::TcpListener;
 use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt;
@@ -58,7 +58,15 @@ fn main() {
         (None, None) => None,
         _ => fail("Wi-Fi and pairing sockets must be started together"),
     };
-    if listener.is_none() && wireless.is_none() {
+    let ble = match ble_listener() {
+        Ok(listener) => listener,
+        Err(e) if listener.is_some() || wireless.is_some() => {
+            eprintln!("megalinkd: BLE unavailable: {e}");
+            None
+        }
+        Err(e) => fail(&format!("BLE: {e}")),
+    };
+    if listener.is_none() && wireless.is_none() && ble.is_none() {
         fail("usage: megalinkd --listen SOCKET or systemd activation");
     }
     let screen = Screen::open().unwrap_or_else(|e| fail(&format!("framebuffer: {e}")));
@@ -86,10 +94,13 @@ fn main() {
         Path::new(pupin_engine::SOCKET_DIR),
         name,
     )
-    .idle_exit(from_systemd)
+    .idle_exit(from_systemd && ble.is_none())
     .indicator(hw::led);
     if let Some(listener) = listener {
         server.listen(listener);
+    }
+    if let Some(ble) = ble {
+        server.listen(ble);
     }
     if let Some(wireless) = wireless {
         server.listen(wireless);
@@ -102,4 +113,38 @@ fn main() {
 fn fail(msg: &str) -> ! {
     eprintln!("megalinkd: {msg}");
     std::process::exit(1)
+}
+
+fn ble_grant(config: &str) -> std::io::Result<(&str, Access)> {
+    let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid BLE grant");
+    let (grant, peer) = config.trim().split_once(' ').ok_or_else(invalid)?;
+    let access = match grant {
+        "view" => Access::View,
+        "control" => Access::Control,
+        _ => return Err(invalid()),
+    };
+    Ok((peer, access))
+}
+
+fn ble_listener() -> std::io::Result<Option<Ble>> {
+    let config = match std::fs::read_to_string("/etc/pupinos/megalink-ble") {
+        Ok(config) => config,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let (peer, access) = ble_grant(&config)?;
+    Ble::bind(peer, access).map(Some)
+}
+
+#[test]
+fn ble_grants_never_allow_local_access() {
+    for (grant, expected) in [("view", Access::View), ("control", Access::Control)] {
+        let line = format!("{grant} 01:02:03:04:05:06\n");
+        let (peer, access) = ble_grant(&line).unwrap();
+        assert_eq!(peer, "01:02:03:04:05:06");
+        assert!(access == expected);
+    }
+    for bad in ["local 01:02:03:04:05:06", "control", "", "unknown peer"] {
+        assert!(ble_grant(bad).is_err());
+    }
 }

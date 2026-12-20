@@ -1,15 +1,15 @@
 [package]
 name = "megalinkd"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 license = "MIT"
 description = "megaLink device service for pupinOS: screen mirror, keys and app control for PC, phone and scripts"
 repository = "https://github.com/drobilica/pupinOS"
 
 [dependencies]
-megalink-server = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.4", features = ["secure"] }
-pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.4", default-features = false }
-pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.4" }
+megalink-server = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.5", features = ["secure"] }
+pupin-gfx = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.5", default-features = false }
+pupin-engine = { git = "https://github.com/drobilica/pupin-sdk", tag = "v1.1.5" }
 libc = "0.2"
 
 [profile.release]

@@ -226,6 +226,12 @@ Rust template using the MIT `pupin-gfx` crate. Apps join the apt repo by pull re
 
 ## Findings
 
+MegaLink BLE uses authenticated Linux LE credit-based channels on PSM 0x81.
+Use the root-only megalinkctl ble-view MAC or ble-control MAC command after
+LE bonding. Check ble-status and revoke with ble-disable before unpairing.
+The grant is separate from Wi-Fi wake. Leave the enrolled wake advertisement
+active for reconnects. The service stays running while BLE is enabled.
+
 ### rpi-image-gen test build (2026-12-04)
 
 Commit `71f9426`; device `rpizero2w`, image `image-rpios`, `devid_scheme: partuuid`, base
@@ -303,6 +309,9 @@ made it `fb1`. A boot progress screen needs the panel up from the initramfs or b
 - Buildroot: smallest and fastest, but no apt, so no package updates.
 
 ## Roadmap
+
+MegaLink BLE for the Cardputer and Linux PC supports view and control sessions.
+Phone clients remain deferred.
 
 Done: the `cardputerzero` layer, M5 drivers built from source and packaged, first-boot
 setup (grow root, host keys, Imager settings), CI image build, USB debugging, pupinUI and
