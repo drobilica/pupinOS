@@ -47,11 +47,12 @@ flowchart LR
 
 ## Build
 
-Needs podman (or docker) and, on a non-arm64 PC, qemu-user-static with binfmt.
+Needs jq, podman (or docker) and, on a non-arm64 PC, qemu-user-static with binfmt.
 The Rust part needs `rustup target add aarch64-unknown-linux-musl`.
 
 ```
 packages/firstboot/build.sh  # first boot            -> out/debs/
+packages/release/build.sh    # updater and identity  -> out/debs/
 packages/hw-zero/build.sh    # drivers + kernel pin  -> out/debs/
 packages/megalink/build.sh   # megaLink service      -> out/debs/
 packages/system/build.sh     # system engines        -> out/debs/
@@ -76,7 +77,7 @@ GitHub's arm64 runners.
 - **Images** are review artifacts. Each full CI build includes an image, candidate
   manifest, Imager metadata and packages. Tag pushes cannot publish images.
 - **Packages** come from the [signed APT repository](https://github.com/drobilica/apt).
-  Settings → Updates uses all configured sources.
+  Settings → Updates installs the [release baseline](docs/maintenance.md#columbia-migration) and ordinary updates.
 - **Maintenance** checks signed indexes daily, prepares hardware artifacts when
   inputs change and tests Cargo updates weekly. Dependabot opens Cargo and
   Actions PRs. Only eligible Rust utility patches can merge automatically.

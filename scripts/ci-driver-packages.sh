@@ -16,5 +16,8 @@ test "$(cat cache/driver-packages/KERNEL)" = "$kabi"
 test "$(dpkg-deb -f "${hw[0]}" Package)" = "pupinos-hw-zero-$kabi"
 test "$(dpkg-deb -f "${hw[0]}" X-M5-Commit)" = "$m5"
 test "$(dpkg-deb -f "${meta[0]}" Package)" = pupinos-kernel-zero
-[[ $(dpkg-deb -f "${meta[0]}" Depends) == "linux-image-$kabi (= $kver),"* ]]
+test "$(dpkg-deb -f "${hw[0]}" Depends)" = "linux-image-$kabi (= $kver)"
+version=$(dpkg-deb -f "${hw[0]}" Version)
+test "$(dpkg-deb -f "${meta[0]}" Version)" = "$version"
+test "$(dpkg-deb -f "${meta[0]}" Depends)" = "linux-image-$kabi (= $kver), pupinos-hw-zero-$kabi (= $version)"
 cp cache/driver-packages/* out/debs/

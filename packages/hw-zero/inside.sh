@@ -3,7 +3,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 src=$PWD
 m5ref=${M5_REF:-$(cat packages/hw-zero/m5.ref)}
-rev=${PUPINOS_HW_REV:-4}
+rev=${PUPINOS_HW_REV:-5}
 
 install -m 644 keys/raspberrypi-archive-keyring.pgp /usr/share/keyrings/raspberrypi-archive-keyring.pgp
 cat > /etc/apt/sources.list.d/raspi.sources <<SRC
@@ -22,7 +22,8 @@ fi
 header="linux-headers-$kabi"
 if [ -n "${KERNEL_HEADER_VERSION:-}" ]; then header="$header=$KERNEL_HEADER_VERSION"; fi
 apt-get install -y -qq --no-install-recommends "$header" build-essential cpp device-tree-compiler git ca-certificates kmod >/dev/null
-kver=$(apt-cache show "linux-image-$kabi" | sed -n 's/^Version: //p' | sort -V | tail -1)
+kver=$(LC_ALL=C apt-cache policy "linux-image-$kabi" | awk '/Candidate:/{print $2}')
+test "$(dpkg-query -W -f='${Version}' "linux-headers-$kabi")" = "$kver"
 if [ -n "${KERNEL_IMAGE_VERSION:-}" ]; then
   test "$kver" = "$KERNEL_IMAGE_VERSION"
 fi
@@ -41,7 +42,7 @@ done
 
 pkg=pupinos-hw-zero-$kabi
 rm -f "$src"/out/debs/pupinos-hw-zero-*.deb "$src"/out/debs/pupinos-kernel-zero_*.deb
-ver=$m5date-$rev
+ver=$(packages/hw-zero/version.sh "$kver" "$m5date" "$(git -C "$work" rev-parse HEAD)" "$rev")
 root=$work/pkg
 install -d "$root/DEBIAN" "$root/usr/share/doc/$pkg"
 packages/hw-zero/stage.sh "$work/modules" "$root" "$kabi"
@@ -72,7 +73,7 @@ Package: $pkg
 Version: $ver
 Architecture: arm64
 Maintainer: drobilica <drobilica@users.noreply.github.com>
-Depends: linux-image-$kabi
+Depends: linux-image-$kabi (= $kver)
 Section: kernel
 Priority: optional
 Homepage: https://github.com/drobilica/pupinOS
@@ -100,18 +101,17 @@ set -e
 [ ! -d /usr/lib/modules/$kabi ] || depmod -a $kabi
 SH
 chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/postrm"
-dpkg-deb --root-owner-group -Zxz -b "$root" "$src/out/debs/${pkg}_${ver}_arm64.deb" >/dev/null
+dpkg-deb --root-owner-group -Zxz -b "$root" "$src/out/debs/${pkg}_${ver/:/+}_arm64.deb" >/dev/null
 
 meta=$work/meta
-upstream=${kver#*:}
-mver=${upstream/-/+}-$rev
+mver=$ver
 install -d "$meta/DEBIAN"
 cat > "$meta/DEBIAN/control" <<CTL
 Package: pupinos-kernel-zero
 Version: $mver
 Architecture: all
 Maintainer: drobilica <drobilica@users.noreply.github.com>
-Depends: linux-image-$kabi (= $kver), $pkg (>= $ver)
+Depends: linux-image-$kabi (= $kver), $pkg (= $ver)
 Provides: linux-initramfs-tool
 Section: kernel
 Priority: optional
@@ -120,6 +120,6 @@ Description: Kernel for pupinOS zero (M5Stack CardputerZero)
  Pins the Raspberry Pi kernel to the version the CardputerZero drivers are
  built for, so the kernel only moves together with matching drivers.
 CTL
-dpkg-deb --root-owner-group -b "$meta" "$src/out/debs/pupinos-kernel-zero_${mver}_all.deb" >/dev/null
+dpkg-deb --root-owner-group -b "$meta" "$src/out/debs/pupinos-kernel-zero_${mver/:/+}_all.deb" >/dev/null
 echo "$kabi" > "$src/out/debs/KERNEL"
 ls -la "$src/out/debs"

@@ -168,7 +168,9 @@ Next to measure on pupinOS: idle draw with the screen off, against the stock ima
 
 ## Updates
 
-- Settings → Updates runs apt against `https://drobilica.com/apt`.
+- After the [one-time bootstrap](maintenance.md#columbia-migration), Settings → Updates
+  installs the signed release baseline alongside ordinary updates. Kernel and
+  firmware changes stay separate.
 - pupinUI (the home screen) is a normal package, `pupinui`, built in its own repo and
   published to the apt repo. Each build resolves the current APT version; after that it updates
   with apt like everything else.

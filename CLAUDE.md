@@ -7,7 +7,7 @@ Design and roadmap: [docs/plan.md](docs/plan.md); keep its Roadmap and Findings 
 
 ```sh
 for d in firstboot megalinkd pupin-system; do (cd $d && cargo test --locked && cargo clippy --all-targets --locked -- -D warnings); done
-for p in firstboot hw-zero megalink system; do packages/$p/build.sh; done && ./build.sh zero   # image, slow
+for p in firstboot hw-zero megalink system release; do packages/$p/build.sh; done && ./build.sh zero   # image, slow
 ```
 
 CI (`.github/workflows/build.yml`) builds the same on source changes and manual runs.

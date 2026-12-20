@@ -145,3 +145,25 @@ prove recovery from same-ABI module replacement or live firmware updates.
 Existing Settings installations still run a full APT upgrade. Migrate them
 separately before offering protected upgrades. Keep the original image and
 matching kernel packages for recovery.
+
+## Columbia migration
+
+Keep Settings closed on the old system. Verify the candidate and signed
+Pupin feed first. On the idle ARM64 board run
+`scripts/bootstrap-updater.sh DEB SHA256` as root with the updater package
+and its reviewed digest. This replaces the legacy full upgrade once.
+
+Use Settings → Updates to check and install. The updater selects
+`pupinos-release` from the signed Pupin source and requests its exact version
+alongside ordinary updates. The guard compares downloaded files with the
+preview. Check the installed baseline in `/usr/lib/pupinos/release.json`.
+A missing release in the feed cannot migrate a device.
+
+Existing compatible kernels and drivers stay in place. A separate reviewed
+kernel trial is required for a new ABI. Firmware, same-ABI replacements and
+other platform packages remain held. Check the running kernel and installed
+packages separately from the OS baseline.
+
+Run `tests/release.sh` with apt-utils and GnuPG. A disposable root and signed
+repository exercise the bootstrap, combined update, package holds, changed
+files, stale previews and a second check.
