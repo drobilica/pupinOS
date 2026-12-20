@@ -5,7 +5,16 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export IGconf_image_outputdir=$tmp IMAGEMOUNTPATH=$tmp
 echo DISKSIG=0x12345678 > "$tmp/img_uuids"
-trial=ig/device/cardputerzero/cardputerzero.d/customize.overlay/usr/lib/pupinos/kernel-trial
+overlay=ig/device/cardputerzero/cardputerzero.d/customize.overlay
+panel_order() {
+    awk '$1 == "powerfail_suo" { power = NR }
+         $1 == "panel_mipi_dbi_m" { panel = NR }
+         END { exit !(power && panel && power < panel) }'
+}
+panel_order < "$overlay/etc/modules-load.d/pupinos.conf"
+sed -n 's|^ */sbin/modprobe -a ||p' "$overlay/usr/lib/pupinos/early-init" | tr ' ' '\n' | panel_order
+
+trial=$overlay/usr/lib/pupinos/kernel-trial
 sed -e "s|/boot/|$tmp/|g" -e '/^case /,$d' "$trial" > "$tmp/trial"
 source "$tmp/trial"
 mkdir -p "$tmp/overlays" "$tmp/usr/lib/pupinos" "$tmp/etc"

@@ -5,7 +5,7 @@ if [ -e /var/lib/pupinos/firstboot-done ]; then
             [ -d /sys/module ] && break
             sleep 0.1
         done
-        /sbin/modprobe -a i2c_bcm2835 m5ioe1 gpio_forwarder spi_bcm2835 pwm_bl_m5stack panel_mipi_dbi_m tca8418_keypad_m5stack
+        /sbin/modprobe -a i2c_bcm2835 m5ioe1 gpio_forwarder spi_bcm2835 pwm_bl_m5stack powerfail_suo panel_mipi_dbi_m tca8418_keypad_m5stack
         /usr/lib/pupinos/early-panel &
         cat /usr/bin/pupinui /usr/bin/stat > /dev/null
     ) &

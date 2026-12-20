@@ -161,7 +161,10 @@ On 2026-12-21 a normal warm boot reached input at 6.72 s (3.62 s firmware plus
 development launcher with USB debugging off. New images pull the released UI from APT.
 
 The init wrapper loads the keyboard and LCD alongside systemd after first boot. It
-unblanks and resets the panel, then marks that reset for the launcher. The root check
+loads powerfail_suo before the panel driver, then unblanks and resets the panel
+and marks that reset for the launcher. Loading powerfail_suo later left the physical
+LCD blank even with an active framebuffer and backlight. The owner confirmed that
+Home stayed visible with the new order. The root check
 and remount still run. USB starts through a configfs overlay before adbd. Kernel trials
 require both Home and the USB driver. Leave the overlay applied until shutdown.
 Skipping trace_eval_init saves 1.2 s but leaves some trace event format expressions
