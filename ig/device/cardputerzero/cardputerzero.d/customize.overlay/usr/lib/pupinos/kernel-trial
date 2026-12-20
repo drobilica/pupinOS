@@ -25,8 +25,17 @@ target() {
     done
 }
 
+kernel_image() {
+    src=/boot/vmlinuz-$1
+    if [ "$(od -An -tx1 -N2 "$src" | tr -d ' ')" = 1f8b ]; then
+        gzip -dc "$src"
+    else
+        cat "$src"
+    fi
+}
+
 differs() {
-    cmp -s "/boot/vmlinuz-$1" "$FW/kernel8.img" || return 0
+    kernel_image "$1" | cmp -s - "$FW/kernel8.img" || return 0
     cmp -s "/usr/lib/linux-image-$1/broadcom/$DTB" "$FW/$DTB" || return 0
     for o in $(m5_overlays "$1"); do cmp -s "$o" "$FW/overlays/${o##*/}" || return 0; done
     return 1
@@ -42,7 +51,7 @@ stage() {
     id=$(set_id "$k")
     clear_trial
     mkdir -p "$TRIAL/overlays" "$S" || return 1
-    cp "/boot/vmlinuz-$k" "$TRIAL/kernel8.img" || return 1
+    kernel_image "$k" > "$TRIAL/kernel8.img" || return 1
     cp "/usr/lib/linux-image-$k/broadcom/$DTB" "$TRIAL/" || return 1
     cp /usr/lib/linux-image-"$k"/overlays/*.dtb* /usr/lib/linux-image-"$k"/overlays/README "$TRIAL/overlays/" || return 1
     cp $(m5_overlays "$k") "$TRIAL/overlays/" || return 1

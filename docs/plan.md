@@ -150,6 +150,12 @@ The SPI controller also depends on the GPIO forwarder for its third chip select.
 warm reboot, with the Home frame at 8.06 s and input ready at 9.36 s. The root filesystem
 became writable at 5.25 s. The 50% target of 5.15 s to a usable Home remains open.
 
+On 2026-12-20, storing the same kernel uncompressed on the boot partition cut firmware
+time to ARM start from 5.26 to 3.63 s. Both the image and kernel trials expand gzip
+before boot. Keep the packaged vmlinuz unchanged. The trial boot promoted successfully.
+With the early launcher, the logo appeared at 6.74 s after kernel start, Home at 6.99 s
+and input at 7.01 s (10.65 s including firmware). These are warm reboot logs.
+
 ## Power
 
 Measured on the stock M5 image with the same hardware; each item is in the image:
