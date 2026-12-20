@@ -219,20 +219,6 @@ pupinUI's own README has the details; what the OS provides for it:
 - No firewall: nothing listens on the network by default (SSH off until enabled, USB
   debugging is USB-only).
 
-### App installer (v1.1)
-
-Two sources, one list:
-
-- **pupinOS apps** from the signed apt repo, plus any other apt source the user adds.
-- **M5's CardputerZero Hub** (313 apps on 2026-12-04): a public JSON registry with a `.deb`
-  URL, sha256, dependencies, category, icon and permission flags per app. Shown labelled
-  *third-party*, with the permission flags before install; can be turned off in Settings.
-  Installed with `apt install ./<app>.deb`, so dependencies (Python for 136 of them) come
-  from Debian and Raspberry Pi on demand. The apps live under `/usr/share/APPLaunch/`,
-  which pupinUI already lists.
-
-The registry is cached and filtered on the device, so browsing does not wait on the network.
-
 ### Writing apps
 
 Public docs for the app format (`.desktop` file, status and toast files, keys) and a small
@@ -386,8 +372,7 @@ drops; nothing from them is needed.
 
 **After:**
 
-15. App installer with both sources.
-16. App docs and template.
+15. App docs and template.
 
 2026-12-09 cable-free reboot on battery: kernel 2.837 s, userspace 8.642 s, graphical target
 7.981 s after userspace start. New boot ID, root 57.1 GB, pupinUI active, no failed systemd units,

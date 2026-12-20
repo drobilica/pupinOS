@@ -131,7 +131,6 @@ list, with the reason for each package, is in [docs/plan.md](docs/plan.md).
 - [x] daily check for new kernels and driver changes
 - [x] kernel updates through a one-boot trial
 - [ ] first release, clean reflash and the full hardware test
-- [ ] app installer (pupinOS apps and M5's CardputerZero Hub)
 
 Details and test results: [docs/plan.md](docs/plan.md).
 
