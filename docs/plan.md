@@ -257,6 +257,14 @@ LE bonding. Check ble-status and revoke with ble-disable before unpairing.
 The grant is separate from Wi-Fi wake. Leave the enrolled wake advertisement
 active for reconnects. The service stays running while BLE is enabled.
 
+### Zero driver and builder update (2026-12-21)
+
+M5 e3710dd on 6.18.65 gave nonzero scales on all four ADC inputs before reading
+VREF. The new battery modules bound to the existing overlay. Home accepted input
+at 6.85 s on a normal reboot with the saved brightness. Grove input stays disabled.
+rpi-image-gen v2.10.0 uses versioned image directories. Pass the Pupin version
+as the artefact version and compress only that build's image.
+
 ### rpi-image-gen test build (2026-12-04)
 
 Commit `71f9426`; device `rpizero2w`, image `image-rpios`, `devid_scheme: partuuid`, base
@@ -283,10 +291,8 @@ back intact; 70 MiB/s write, 89 MiB/s read). Kernel 2.9 s + userspace 7.8 s = 10
 to 58 GB; 323 MB used, 345 MB RAM available. Wi-Fi, keyboard, battery gauge, M5 IO expander,
 audio codec, IR and backlight drivers load; no failed units.
 
-- **Panel:** M5's overlay names the panel `spi:st7789v_lcd`, which no module claims, so the
-  panel driver did not load and there was no `/dev/fb0`. `pupinos-hw-zero` now ships
-  `alias spi:st7789v_lcd panel-mipi-dbi-m` in `/usr/lib/modprobe.d/` (one file per kernel ABI,
-  so two installed driver packages do not clash); with it the panel comes up at 7.8 s.
+- **Panel:** Older M5 modules needed a packaged alias for `spi:st7789v_lcd`.
+  M5 e3710dd provides the alias directly. Keep the fallback for older builds.
 - **Raspberry Pi Imager 1.8.5** (Ubuntu's package) writes the cloud-init files for a custom
   image, but `network-config` only under its 8.3 name `NETWORK-.CON` (seen as `network-.con`),
   so Wi-Fi was not set up; user, SSH key, hostname and timezone were. **Imager 2.0.12** writes

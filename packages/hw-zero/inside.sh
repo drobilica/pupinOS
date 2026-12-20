@@ -57,7 +57,7 @@ SUBSYSTEM=="*gpiomem*", GROUP="gpio", MODE="0660"
 KERNEL=="vchiq|vcio|vc-mem", GROUP="video", MODE="0660"
 SUBSYSTEM=="dma_heap", GROUP="video", MODE="0660"
 RULES
-# The overlay's panel is spi:st7789v_lcd, which no module claims, so udev never loads it.
+# Older M5 revisions lack the panel SPI alias.
 install -d "$root/usr/lib/modprobe.d"
 echo "alias spi:st7789v_lcd panel-mipi-dbi-m" > "$root/usr/lib/modprobe.d/pupinos-hw-zero-$kabi.conf"
 cat > "$root/usr/share/doc/$pkg/copyright" <<TXT
