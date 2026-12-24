@@ -45,11 +45,45 @@ status) is_enabled megalinkd.socket ;;
 ble-status)
     if [ -s "$ble" ]; then cat "$ble"; else echo off; fi
     ;;
-ble-view|ble-control|ble-disable)
+ble-view|ble-control|ble-revoke|ble-disable)
     [ "$(id -u)" = 0 ] || { echo "Run as administrator." >&2; exit 1; }
     exec 8>/run/megalink-config.lock
     flock -x 8
-    if [ "$1" = ble-disable ]; then
+    mkdir -p /etc/pupinos
+    tmp=$(mktemp "$ble.XXXXXX")
+    trap 'rm -f "$tmp"' EXIT
+    old=
+    if [ -f "$ble" ]; then old=$(cat "$ble"); fi
+    if [ "$1" != ble-disable ]; then
+        peer=$(printf '%s' "${2:-}" | tr '[:lower:]' '[:upper:]')
+        [ "$#" = 2 ] && [ "${#peer}" = 17 ] && [ "$peer" != 00:00:00:00:00:00 ] &&
+            printf '%s\n' "$peer" | grep -Eq '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' ||
+            { echo "Expected a bonded BLE address." >&2; exit 2; }
+        grant=
+        if [ "$1" != ble-revoke ]; then
+            device=/org/bluez/hci0/dev_$(printf '%s' "$peer" | tr : _)
+            for property in Paired Bonded; do
+                [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 "$property")" = "b true" ] ||
+                    { echo "Bond the peer first." >&2; exit 1; }
+            done
+            [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 Address)" = "s \"$peer\"" ] ||
+                { echo "Bluetooth peer identity changed." >&2; exit 1; }
+            [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 AddressType)" = 's "public"' ] ||
+                { echo "MegaLink requires a public BLE address." >&2; exit 1; }
+            grant=${1#ble-}
+        fi
+        printf '%s\n' "$old" | awk -v peer="$peer" -v grant="$grant" '
+            !NF { next }
+            toupper($2) == peer { if (grant) print grant, peer; found=1; next }
+            { print }
+            END { if (!found && grant) print grant, peer }
+        ' >"$tmp"
+        if [ "$(cat "$tmp")" = "$old" ]; then
+            if [ -z "$grant" ] || { systemctl is-enabled --quiet megalinkd.service &&
+                systemctl is-active --quiet megalinkd.service; }; then exit 0; fi
+        fi
+    fi
+    if [ ! -s "$tmp" ]; then
         rm -f "$ble"
         systemctl stop megalinkd.service
         if [ "$(is_enabled megalinkd.socket)" = on ]; then
@@ -59,26 +93,10 @@ ble-view|ble-control|ble-disable)
             if ! wifi_active; then systemctl clean --what=fdstore megalinkd.service 2>/dev/null || true; fi
         fi
     else
-        peer=$(printf '%s' "${2:-}" | tr '[:lower:]' '[:upper:]')
-        [ "$#" = 2 ] && [ "${#peer}" = 17 ] && printf '%s\n' "$peer" | grep -Eq '^([0-9A-F]{2}:){5}[0-9A-F]{2}$' ||
-            { echo "Expected a bonded BLE address." >&2; exit 2; }
-        device=/org/bluez/hci0/dev_$(printf '%s' "$peer" | tr : _)
-        for property in Paired Bonded; do
-            [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 "$property")" = "b true" ] ||
-                { echo "Bond the peer first." >&2; exit 1; }
-        done
-        [ "$(busctl --system get-property org.bluez "$device" org.bluez.Device1 Address)" = "s \"$peer\"" ] ||
-            { echo "Bluetooth peer identity changed." >&2; exit 1; }
-        mkdir -p /etc/pupinos
-        tmp=$(mktemp "$ble.XXXXXX")
-        trap 'rm -f "$tmp"' EXIT
-        printf '%s %s\n' "${1#ble-}" "$peer" >"$tmp"
         chmod 644 "$tmp"
-        old=$(cat "$ble" 2>/dev/null || true)
         mv "$tmp" "$ble"
         if ! (systemctl enable megalinkd.service && systemctl restart megalinkd.service &&
               sleep 1 && systemctl is-active --quiet megalinkd.service); then
-            systemctl stop megalinkd.service || true
             if [ -n "$old" ]; then
                 printf '%s\n' "$old" >"$ble"
             else
@@ -114,7 +132,7 @@ enable|disable|wifi-enable|wifi-disable)
     fi
     ;;
 *)
-    echo "usage: megalinkctl enable|disable|status|wifi-enable|wifi-disable|wifi-status|ble-view MAC|ble-control MAC|ble-disable|ble-status" >&2
+    echo "usage: megalinkctl enable|disable|status|wifi-enable|wifi-disable|wifi-status|ble-view MAC|ble-control MAC|ble-revoke MAC|ble-disable|ble-status" >&2
     exit 2
     ;;
 esac

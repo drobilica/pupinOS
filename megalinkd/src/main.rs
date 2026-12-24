@@ -132,8 +132,11 @@ fn ble_listener() -> std::io::Result<Option<Ble>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
-    let (peer, access) = ble_grant(&config)?;
-    Ble::bind(peer, access).map(Some)
+    let grants = config
+        .lines()
+        .map(ble_grant)
+        .collect::<std::io::Result<Vec<_>>>()?;
+    Ble::bind_peers(&grants).map(Some)
 }
 
 #[test]

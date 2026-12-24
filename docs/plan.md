@@ -253,7 +253,8 @@ Rust template using the MIT `pupin-gfx` crate. Apps join the apt repo by pull re
 
 MegaLink BLE uses authenticated Linux LE credit-based channels on PSM 0x81.
 Use the root-only megalinkctl ble-view MAC or ble-control MAC command after
-LE bonding. Check ble-status and revoke with ble-disable before unpairing.
+LE bonding. Each command updates only that peer. Check ble-status and use
+ble-revoke MAC before unpairing a device. Use ble-disable to remove all grants.
 The grant is separate from Wi-Fi wake. Leave the enrolled wake advertisement
 active for reconnects. The service stays running while BLE is enabled.
 

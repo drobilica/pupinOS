@@ -20,6 +20,7 @@ cat > "$tmp/bin/busctl" <<'MOCK'
 set -eu
 case "$6" in
     Paired|Bonded) if [[ "${UNBONDED:-0}" == 1 ]]; then echo 'b false'; else echo 'b true'; fi;;
+    AddressType) printf 's "%s"\n' "${ADDRESS_TYPE:-public}";;
     Address) address=${4##*/dev_}; echo "s \"${address//_/:}\"";;
     *) exit 1;;
 esac
@@ -29,7 +30,8 @@ cat > "$tmp/bin/systemctl" <<'MOCK'
 printf '%s\n' "$*" >> "$WAKE_LOG"
 case "$1" in
     restart) test "${FAIL_RESTART:-0}" = 0;;
-    is-enabled) test "${USB_ENABLED:-0}" = 1;;
+    is-enabled) if [ "$3" = megalinkd.service ]; then exit 0; fi; test "${USB_ENABLED:-0}" = 1;;
+    is-active) if [ "${STOPPED:-0}" = 1 ] && ! grep -q '^restart megalinkd.service' "$WAKE_LOG"; then exit 1; fi;;
 esac
 MOCK
 chmod +x "$tmp/bin/"*
@@ -63,13 +65,30 @@ chmod +x "$tmp/ctl"
 ctl=$tmp/ctl
 test "$("$ctl" ble-status)" = off
 if UNBONDED=1 "$ctl" ble-control "$a" 2>/dev/null; then exit 1; fi
+if ADDRESS_TYPE=random "$ctl" ble-control "$a" 2>/dev/null; then exit 1; fi
 if "$ctl" ble-view invalid 2>/dev/null; then exit 1; fi
 "$ctl" ble-view "$a"
 test "$("$ctl" ble-status)" = "view $a"
+: > "$WAKE_LOG"
+"$ctl" ble-view "$a"
+if grep -q '^restart' "$WAKE_LOG"; then exit 1; fi
+STOPPED=1 "$ctl" ble-view "$a"
+grep -q '^restart megalinkd.service' "$WAKE_LOG"
 if FAIL_RESTART=1 "$ctl" ble-control "$b"; then exit 1; fi
 test "$("$ctl" ble-status)" = "view $a"
 "$ctl" ble-control "$b"
+test "$("$ctl" ble-status)" = "$(printf 'view %s\ncontrol %s' "$a" "$b")"
+"$ctl" ble-control "${a,,}"
+"$ctl" ble-control "$a"
+test "$("$ctl" ble-status)" = "$(printf 'control %s\ncontrol %s' "$a" "$b")"
+if FAIL_RESTART=1 "$ctl" ble-revoke "$a"; then exit 1; fi
+test "$("$ctl" ble-status)" = "$(printf 'control %s\ncontrol %s' "$a" "$b")"
+UNBONDED=1 "$ctl" ble-revoke "$a"
 test "$("$ctl" ble-status)" = "control $b"
+"$ctl" ble-revoke "$b"
+test "$("$ctl" ble-status)" = off
+"$ctl" ble-view "$a"
+"$ctl" ble-control "$b"
 "$ctl" ble-disable
 test "$("$ctl" ble-status)" = off
 grep -q 'disable megalinkd.service' "$WAKE_LOG"

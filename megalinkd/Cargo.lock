@@ -652,16 +652,16 @@ checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
 name = "megalink-ble"
-version = "1.1.5"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+version = "1.1.6"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "megalink-proto"
-version = "1.1.5"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+version = "1.1.6"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
 dependencies = [
  "lz4_flex",
  "prost",
@@ -669,8 +669,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-secure"
-version = "1.1.5"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+version = "1.1.6"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
 dependencies = [
  "hkdf 0.12.4",
  "libc",
@@ -683,8 +683,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-server"
-version = "1.1.5"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+version = "1.1.6"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
 dependencies = [
  "libc",
  "megalink-ble",
@@ -886,8 +886,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-engine"
-version = "1.1.5"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+version = "1.1.6"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
 dependencies = [
  "libc",
  "megalink-proto",
@@ -896,8 +896,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-gfx"
-version = "1.1.5"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.5#e4134816ce277de2b44e535e590210f8bfa1520b"
+version = "1.1.6"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
 dependencies = [
  "libc",
  "png",
