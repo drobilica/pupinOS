@@ -17,6 +17,7 @@ disable_overscan=1
 dtoverlay=dwc2
 dtoverlay=cardputerzero-v5-overlay
 dtoverlay=bq27220_v5
+gpio=4=op,dl
 dtoverlay=gpio-ir,gpio_pin=13,gpio_pull=up
 dtoverlay=gpio-ir-tx,gpio_pin=12
 dtoverlay=spi0-spidev2-gpio22-overlay

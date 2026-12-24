@@ -429,3 +429,9 @@ and restored SSH in 6.73 s; Bluetooth-off/on and revoke/re-enroll verified. Norm
 started the enabled service; stale client GATT handle recovered by a bounded bonded reconnect.
 Final immediate-off regression fixed cached-state shortcut; wake accepted in 177 ms, SSH
 returned in 3.64 s. Existing bonds, Wi-Fi idle policy and unrelated test override preserved.
+
+### 2026-12-24 · SDK and board integration
+
+Full builds check that megalinkd and pupin-system share one SDK tag and commit.
+The Zero boot fragment applies M5Stack's GPIO4 output-low setting at image
+creation. Installing a driver package alone leaves existing boot settings intact.

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+grep -Fxq 'gpio=4=op,dl' "$(dirname "$0")/../ig/device/cardputerzero/cardputerzero.d/for/rpi-boot-firmware/config.txt.d/50-cardputerzero"
 stage=$(realpath "$(dirname "$0")/../packages/hw-zero/stage.sh")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
