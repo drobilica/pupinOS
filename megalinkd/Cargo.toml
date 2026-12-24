@@ -1,6 +1,6 @@
 [package]
 name = "megalinkd"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 license = "MIT"
 description = "megaLink device service for pupinOS: screen mirror, keys and app control for PC, phone and scripts"
