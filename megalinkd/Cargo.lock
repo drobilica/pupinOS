@@ -44,9 +44,9 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "base16ct"
@@ -502,9 +502,9 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
@@ -652,16 +652,16 @@ checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
 
 [[package]]
 name = "megalink-ble"
-version = "1.1.6"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
+version = "1.1.7"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.7#53895de68c021d39f8047ec28c6a8d0cc7af2b9b"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "megalink-proto"
-version = "1.1.6"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
+version = "1.1.7"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.7#53895de68c021d39f8047ec28c6a8d0cc7af2b9b"
 dependencies = [
  "lz4_flex",
  "prost",
@@ -669,8 +669,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-secure"
-version = "1.1.6"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
+version = "1.1.7"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.7#53895de68c021d39f8047ec28c6a8d0cc7af2b9b"
 dependencies = [
  "hkdf 0.12.4",
  "libc",
@@ -683,8 +683,8 @@ dependencies = [
 
 [[package]]
 name = "megalink-server"
-version = "1.1.6"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
+version = "1.1.7"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.7#53895de68c021d39f8047ec28c6a8d0cc7af2b9b"
 dependencies = [
  "libc",
  "megalink-ble",
@@ -886,8 +886,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-engine"
-version = "1.1.6"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
+version = "1.1.7"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.7#53895de68c021d39f8047ec28c6a8d0cc7af2b9b"
 dependencies = [
  "libc",
  "megalink-proto",
@@ -896,8 +896,8 @@ dependencies = [
 
 [[package]]
 name = "pupin-gfx"
-version = "1.1.6"
-source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.6#5102976e34d4489759e4a687a49c3472b3175649"
+version = "1.1.7"
+source = "git+https://github.com/drobilica/pupin-sdk?tag=v1.1.7#53895de68c021d39f8047ec28c6a8d0cc7af2b9b"
 dependencies = [
  "libc",
  "png",
@@ -1339,6 +1339,6 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"

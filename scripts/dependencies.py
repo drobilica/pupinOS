@@ -217,11 +217,39 @@ def inspect_project(project, base):
     return statuses
 
 
+def sdk_alignment(root=Path('.')):
+    pins = set()
+    for project in ('megalinkd', 'pupin-system'):
+        folder = root / project
+        deps = tomllib.loads((folder / 'Cargo.toml').read_text())['dependencies']
+        names = {'pupin-gfx', 'pupin-engine'}
+        if project == 'megalinkd':
+            names.add('megalink-server')
+        packages = tomllib.loads((folder / 'Cargo.lock').read_text())['package']
+        locked = {}
+        for package in packages:
+            source = package.get('source', '')
+            if source.startswith('git+' + SDK):
+                match = SDK_SOURCE.fullmatch(source)
+                if not match or package['version'] != match[1][1:]:
+                    raise ValueError('invalid SDK lock in ' + project)
+                pins.add(match.groups())
+                locked[package['name']] = match[1]
+        for name in names:
+            spec = deps.get(name, {})
+            if (not isinstance(spec, dict) or spec.get('git') != SDK
+                    or name not in locked or spec.get('tag') != locked[name]):
+                raise ValueError(f'{project} SDK mismatch for {name}')
+    if len(pins) != 1:
+        raise ValueError('megalinkd and pupin-system must use the same SDK tag and commit')
+
+
 def main():
     base = sys.argv[1] or 'HEAD'
     if not re.fullmatch('[a-f0-9]{40}|HEAD', base):
         raise ValueError('missing trusted Git baseline')
     if not sys.argv[2:]:
+        sdk_alignment()
         check_actions()
     statuses = set()
     for project in sys.argv[2:] or PROJECTS:

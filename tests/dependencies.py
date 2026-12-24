@@ -20,6 +20,28 @@ class Dependencies(unittest.TestCase):
         with patch.object(policy, 'versions', return_value=self.versions):
             return policy.inspect_crate(self.crate, previous, build, approvals)
 
+    def test_sdk_alignment(self):
+        import tempfile
+        import shutil
+        policy.sdk_alignment()
+        with tempfile.TemporaryDirectory() as tmp:
+            for project in ('megalinkd', 'pupin-system'):
+                folder = Path(tmp) / project
+                folder.mkdir()
+                for filename in ('Cargo.toml', 'Cargo.lock'):
+                    shutil.copyfile(Path(project) / filename, folder / filename)
+            lock = folder / 'Cargo.lock'
+            import re
+            original = lock.read_text()
+            lock.write_text(re.sub(r'#[a-f0-9]{40}', '#' + '0' * 40, original))
+            with self.assertRaises(ValueError):
+                policy.sdk_alignment(Path(tmp))
+            lock.write_text(original)
+            manifest = folder / 'Cargo.toml'
+            manifest.write_text(manifest.read_text().replace('tag = "v', 'tag = "v9'))
+            with self.assertRaises(ValueError):
+                policy.sdk_alignment(Path(tmp))
+
     def test_ordinary(self):
         self.assertEqual(self.result(6.999), 'wait')
         self.assertEqual(self.result(7), 'pass')
