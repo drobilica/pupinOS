@@ -441,3 +441,6 @@ creation. Installing a driver package alone leaves existing boot settings intact
 M5 4d98057 forwards the configured Wi-Fi country to the firmware and exposes
 keyboard modifier state in sysfs. The upstream overlay now supports v5 only,
 which is the revision this image already targets.
+
+The image uses MegaLink 0.2.3-2. Rebuilding 0.2.3-1 changed archive timestamps
+while retaining identical files. Set a reproducible timestamp for the new package.

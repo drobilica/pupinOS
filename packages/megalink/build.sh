@@ -5,7 +5,7 @@ umask 022
 cd "$(dirname "$0")/../.."
 target=aarch64-unknown-linux-musl
 (cd megalinkd && cargo build -q --locked --release --target "$target")
-ver=$(sed -n 's/^version = "\(.*\)"/\1/p' megalinkd/Cargo.toml | head -1)-${PUPINOS_MEGALINK_REV:-1}
+ver=$(sed -n 's/^version = "\(.*\)"/\1/p' megalinkd/Cargo.toml | head -1)-${PUPINOS_MEGALINK_REV:-2}
 f=packages/megalink/files
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
@@ -40,5 +40,5 @@ Description: megaLink device service for pupinOS
  phones and scripts. Off until enabled with /usr/lib/pupinos/megalinkctl enable.
 CTL
 mkdir -p out/debs
-dpkg-deb --root-owner-group -b "$root" "out/debs/pupinos-megalink_${ver}_arm64.deb" >/dev/null
+SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-0} dpkg-deb --root-owner-group -b "$root" "out/debs/pupinos-megalink_${ver}_arm64.deb" >/dev/null
 ls -la "out/debs/pupinos-megalink_${ver}_arm64.deb"
