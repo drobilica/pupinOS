@@ -435,3 +435,9 @@ returned in 3.64 s. Existing bonds, Wi-Fi idle policy and unrelated test overrid
 Full builds check that megalinkd and pupin-system share one SDK tag and commit.
 The Zero boot fragment applies M5Stack's GPIO4 output-low setting at image
 creation. Installing a driver package alone leaves existing boot settings intact.
+
+### 2027-01-01 · Zero v5 drivers
+
+M5 4d98057 forwards the configured Wi-Fi country to the firmware and exposes
+keyboard modifier state in sysfs. The upstream overlay now supports v5 only,
+which is the revision this image already targets.
